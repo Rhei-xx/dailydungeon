@@ -3,6 +3,7 @@ import {
   livingMonsters,
   monsterInitiative,
   monsterPassivePerception,
+  roomScene,
 } from "../engine/engine";
 import { formatModifier } from "../engine/dice";
 import { CLASS_IDS, CLASS_SUMMARIES, characterBonuses } from "../engine/rules";
@@ -265,6 +266,7 @@ function roomPart(view: EmailView): Part {
           .map((m) => `<p style="${SMALL}color:${COLORS.ink};">${esc(monsterLine(m))}</p>`)
           .join("")
       : `<p style="${SMALL}">The room is clear.</p>`;
+  const scene = roomScene(node, gs, gs.currentNode);
   const searched = gs.searchedNodes.includes(gs.currentNode)
     ? " You've already searched here."
     : "";
@@ -272,23 +274,23 @@ function roomPart(view: EmailView): Part {
   const html =
     `<div style="${LABEL}margin-bottom:4px;">Where you are</div>` +
     `<h2 style="${H2}">${esc(node.title)}</h2>` +
-    paragraphs(node.description, BODY) +
+    paragraphs(scene, BODY) +
     enemiesHtml +
     `<p style="${SMALL}"><b style="color:${COLORS.ink};">Exits:</b> ${esc(exits.length > 0 ? exits.join(" · ") : "none")}${esc(searched)}</p>` +
-    `<div style="${LABEL}margin:12px 0 6px;">Map</div>` +
+    `<div style="${LABEL}margin:12px 0 6px;">Map · north is up</div>` +
     renderMapHtml(campaign, gs) +
     `<p style="${SMALL}margin-top:6px;"><span style="color:${COLORS.accent};">■</span> you are here · <span style="color:${COLORS.mapRoom};">■</span> explored</p>`;
 
   const text = [
     textHeading(`Where you are: ${node.title}`),
-    node.description,
+    scene,
     "",
     living.length > 0
       ? ["Enemies:", ...living.map((m) => `- ${monsterLine(m)}`)].join("\n")
       : "The room is clear.",
     `Exits: ${exits.length > 0 ? exits.join(", ") : "none"}.${searched}`,
     "",
-    "Map ([@] = you):",
+    "Map (north is up, [@] = you):",
     renderMapText(campaign, gs),
   ].join("\n");
   return { html: row(html), text };
@@ -515,7 +517,11 @@ function preheaderFor(view: EmailView): string {
   const source =
     view.narration ??
     view.clarification ??
-    view.campaign.nodes[view.play.gameState.currentNode].description;
+    roomScene(
+      view.campaign.nodes[view.play.gameState.currentNode],
+      view.play.gameState,
+      view.play.gameState.currentNode,
+    );
   return source.length > 140 ? `${source.slice(0, 137)}...` : source;
 }
 

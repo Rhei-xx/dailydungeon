@@ -44,7 +44,7 @@ describe("buildParseContext", () => {
       status: "active",
       roomTitle: "The Tower Entry",
       monsters: ["Giant Rat", "Giant Rat"],
-      exits: ["north", "east", "west"],
+      exits: ["south", "east", "west"],
       hasPotion: true,
     });
   });
@@ -151,7 +151,7 @@ describe("parseReply", () => {
       source: "gemini",
       move: { action: "sneak", exit: "east" },
     });
-    expect(model.json.mock.calls[0][0].prompt).toContain("Exits: north, east, west");
+    expect(model.json.mock.calls[0][0].prompt).toContain("Exits: south, east, west");
   });
 
   it("falls back to the keyword parser when the model fails, saying why", async () => {

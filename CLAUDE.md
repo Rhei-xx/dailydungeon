@@ -42,6 +42,11 @@ GitHub Actions (hourly) → pnpm tick → due today? → IMAP: replies from PLAY
 - `src/engine/` — pure and deterministic. **Never** call `Math.random` here: all randomness
   goes through `Dice` (`seededDice(seed)` in production, `scriptedDice` in tests). The seed
   is `campaignId|turnCount|replyMessageId`, so a retried run replays identically.
+- Campaign data rules (enforced by `src/engine/campaign.test.ts`): the map is drawn north-up,
+  so a compass exit must move the destination `x`/`y` the matching way (north = −y, south = +y,
+  east = +x, west = −x; `down`/`up`/`back` aren't compass moves). A room's `description` is
+  permanent and must never name monsters or loot; those go in `encounter` (while all monsters
+  live), `cleared` (once all are dead) and `lootHint` (until searched), composed by `roomScene`.
 - `src/ai/` — `TextModel` interface over `@google/genai`. `reconcileParsed` treats model
   output as untrusted: everything is type/range-checked, and the intent is forced to fit the
   game state. `restart` needs the literal word (restart, new character or start over) in the reply.

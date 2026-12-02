@@ -4,7 +4,7 @@ import { buildParseContext, type ParsedReply } from "./ai/reply-types";
 import type { TextModel } from "./ai/gemini";
 import { SUNKEN_VAULT_CAMPAIGN } from "./engine/campaign";
 import { seededDice } from "./engine/dice";
-import { applyCharacterSheet, applyTurn, awaitingCharacterState } from "./engine/engine";
+import { applyCharacterSheet, applyTurn, awaitingCharacterState, roomScene } from "./engine/engine";
 import type { DndCampaignDefinition, DndEngineResult } from "./engine/types";
 import { renderEmail, type EmailKind, type EmailView } from "./email/render";
 import { messageIdFor, type IncomingReply, type Mailbox } from "./mail/mailbox";
@@ -107,7 +107,7 @@ function narrationInput(
     characterClass: result.state.character.class,
     fromRoom: campaign.nodes[before.play.gameState.currentNode].title,
     toRoom: to.title,
-    toRoomDescription: to.description,
+    toRoomDescription: roomScene(to, result.state.gameState, result.state.gameState.currentNode),
     move,
     events: result.events,
     outcome,

@@ -39,9 +39,19 @@ export interface DndCampaignNode {
   title: string;
   x: number;
   y: number;
+  /** What the room is like, always true: never mention monsters or loot
+   *  that can go away (use `encounter` / `cleared` / `lootHint` for those). */
   description: string;
+  /** Shown while every monster here is still alive. */
+  encounter?: string;
+  /** Shown once every monster here is dead. */
+  cleared?: string;
+  /** A hint at this room's `loot`, shown until the room has been searched. */
+  lootHint?: string;
   monsters: DndMonster[];
-  /** Exit direction (lowercase, e.g. "north"/"down") -> destination node id. */
+  /** Exit direction (lowercase, e.g. "north"/"down") -> destination node id.
+   *  Compass exits must agree with x/y on the map: east is +x, south is +y
+   *  (the map is drawn north-up). "down"/"up"/"back" are not compass moves. */
   exits: Record<string, string>;
   loot?: string[];
   isGoal?: boolean;

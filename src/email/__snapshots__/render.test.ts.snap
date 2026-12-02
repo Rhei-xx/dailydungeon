@@ -21,9 +21,9 @@ The rope ends on the masonry floor of a round, roofless tower room. Rubble and o
 Enemies:
 - Giant Rat — HP 7/7 · AC 12 · attack +4, 1d4+2 · initiative 12 · spots sneaking on 10+
 - Giant Rat — HP 7/7 · AC 12 · attack +4, 1d4+2 · initiative 12 · spots sneaking on 10+
-Exits: north, east, west.
+Exits: south, east, west.
 
-Map ([@] = you):
+Map (north is up, [@] = you):
 [ ]
  |
 [@]
@@ -37,7 +37,7 @@ YOUR MOVE
 ---------
 Reply to this email with what you do, in your own words. For example:
 - Attack the giant rat.
-- Sneak past and go north.
+- Sneak past and go south.
 - Dodge, and drink a potion.
 
 Rolling your own dice? Roll, add your bonus, and put each total next to what it's for. You could write: “Attack the giant rat. 15 to hit, 6 damage.” Your rolls: to hit d20+5 · damage 1d12+3 · stealth d20+1 · perception d20+0 · initiative d20+1 · potion 2d4+2. Leave any out and I'll roll it for you. Monsters always roll their own attacks, and the next email lists every roll and whose it was.
