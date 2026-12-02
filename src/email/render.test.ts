@@ -95,6 +95,36 @@ describe("renderEmail", () => {
     expect(email.html).toContain("1d20+4 [3]");
   });
 
+  it("moves you the way the email says: south is down the map, and a cleared room stops showing its monsters", () => {
+    const { state } = inTowerEntry();
+    // Kill both rats, then take the exit the email names as "south".
+    state.gameState.monsterHp = { rat_a: 0, rat_b: 0 };
+    state.gameState.defeatedMonsters = ["rat_a", "rat_b"];
+    const moved = applyTurn(
+      state,
+      SUNKEN_VAULT_CAMPAIGN,
+      { action: "none", exit: "south" },
+      scriptedDice([]),
+    );
+    expect(moved.state.gameState.currentNode).toBe("dry_fountain");
+    const south = renderEmail(view({ play: moved.state, events: moved.events }));
+    expect(south.text).toContain("Exits: down, back (The Tower Entry).");
+    // [@] is the bottom room: the fountain is below the tower on a north-up map.
+    expect(south.text).toContain("[ ]\n |\n[@]");
+
+    // Back in the tower later: no rats startling from the nest.
+    const back = applyTurn(
+      moved.state,
+      SUNKEN_VAULT_CAMPAIGN,
+      { action: "none", exit: "back" },
+      scriptedDice([]),
+    );
+    const tower = renderEmail(view({ play: back.state, events: back.events }));
+    expect(tower.text).toContain("The rats' nest in the debris lies empty and still.");
+    expect(tower.text).not.toContain("startle");
+    expect(tower.text).toContain("The room is clear.");
+  });
+
   it("shows the dice you gave, and teaches rolling your own with your real bonuses", () => {
     const { state } = inTowerEntry();
     const email = renderEmail(

@@ -86,6 +86,29 @@ export function monsterInitiative(m: DndMonster): number {
   return 10 + (m.dexMod ?? 0);
 }
 
+/**
+ * What the room looks like right now: its permanent description plus, from
+ * the saved game, the encounter while every monster is alive, the aftermath
+ * once they're all dead (nothing while it's mid-fight, since the enemy list
+ * shows who's left), and the loot hint until the room has been searched.
+ */
+export function roomScene(
+  node: DndCampaignNode,
+  gs: Pick<DndGameState, "monsterHp" | "searchedNodes">,
+  nodeId: string,
+): string {
+  const alive = livingMonsters(node, gs.monsterHp).length;
+  const allAlive = alive === node.monsters.length;
+  const parts = [node.description];
+  if (node.monsters.length > 0 && allAlive) parts.push(node.encounter ?? "");
+  else if (node.monsters.length > 0 && alive === 0) parts.push(node.cleared ?? "");
+  const encounterShown = node.monsters.length > 0 && allAlive && Boolean(node.encounter);
+  if (node.lootHint && !gs.searchedNodes.includes(nodeId) && !encounterShown) {
+    parts.push(node.lootHint);
+  }
+  return parts.filter(Boolean).join(" ");
+}
+
 /** Exit directions out of a room, lowercased, in campaign order. */
 export function exitDirections(node: DndCampaignNode): string[] {
   return Object.keys(node.exits).map((k) => k.toLowerCase());

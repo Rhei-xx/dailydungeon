@@ -24,7 +24,9 @@ export const SUNKEN_VAULT_CAMPAIGN: DndCampaignDefinition = {
       x: 2,
       y: 1,
       description:
-        "The rope ends on the masonry floor of a round, roofless tower room. Rubble and old leaves cover the ground. Two giant rats startle from a nest in the debris.",
+        "The rope ends on the masonry floor of a round, roofless tower room. Rubble and old leaves cover the ground.",
+      encounter: "Two giant rats startle from a nest in the debris.",
+      cleared: "The rats' nest in the debris lies empty and still.",
       monsters: [
         {
           id: "rat_a",
@@ -49,7 +51,7 @@ export const SUNKEN_VAULT_CAMPAIGN: DndCampaignDefinition = {
           passivePerception: 10,
         },
       ],
-      exits: { north: "dry_fountain", east: "rat_warren", west: "goblin_guardpost" },
+      exits: { south: "dry_fountain", east: "rat_warren", west: "goblin_guardpost" },
     },
     dry_fountain: {
       title: "The Dry Fountain",
@@ -65,7 +67,10 @@ export const SUNKEN_VAULT_CAMPAIGN: DndCampaignDefinition = {
       x: 3,
       y: 1,
       description:
-        "A low side-chamber packed with shredded nesting material. The stink is overwhelming. A lone giant rat guards a glint of metal in the muck.",
+        "A low side-chamber packed with shredded nesting material. The stink is overwhelming.",
+      encounter: "A lone giant rat guards a glint of metal in the muck.",
+      cleared: "The giant rat lies dead in the muck.",
+      lootHint: "A glint of metal still shows in the muck.",
       monsters: [
         {
           id: "rat_c",
@@ -86,8 +91,9 @@ export const SUNKEN_VAULT_CAMPAIGN: DndCampaignDefinition = {
       title: "The Goblin Guardpost",
       x: 1,
       y: 1,
-      description:
-        "Crude barricades of broken furniture block half the room. A goblin sentry crouches behind them, scimitar drawn, eyes wide in the gloom.",
+      description: "Crude barricades of broken furniture block half the room.",
+      encounter: "A goblin sentry crouches behind them, scimitar drawn, eyes wide in the gloom.",
+      cleared: "The goblin sentry lies slumped behind the barricades.",
       monsters: [
         {
           id: "goblin_a",
@@ -108,7 +114,9 @@ export const SUNKEN_VAULT_CAMPAIGN: DndCampaignDefinition = {
       x: 2,
       y: 3,
       description:
-        "The passage opens into an impossible underground grove lit by pale luminescent fungus. A gnarled white tree stands at its centre. Two twig blights skitter from its roots to bar your way.",
+        "The passage opens into an impossible underground grove lit by pale luminescent fungus. A gnarled white tree stands at its centre.",
+      encounter: "Two twig blights skitter from its roots to bar your way.",
+      cleared: "The twig blights lie splintered among the roots.",
       monsters: [
         {
           id: "blight_a",
