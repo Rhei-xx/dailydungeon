@@ -110,13 +110,15 @@ describe("renderEmail", () => {
     const south = renderEmail(view({ play: moved.state, events: moved.events }));
     expect(south.text).toContain("Exits: south, north (The Tower Entry).");
     // [@] is the bottom room: the fountain is below the tower on a north-up map.
-    expect(south.text).toContain("[ ]\n |\n[@]\n |\n[?]");
+    expect(south.text).toContain(
+      "      [ ]\n       |\n[?]---[ ]---[?]\n       |\n      [@]\n       |\n      [?]",
+    );
 
     // Back in the tower later: no rats startling from the nest.
     const back = applyTurn(
       moved.state,
       SUNKEN_VAULT_CAMPAIGN,
-      { action: "none", exit: "back" },
+      { action: "none", exit: "north" },
       scriptedDice([]),
     );
     const tower = renderEmail(view({ play: back.state, events: back.events }));
