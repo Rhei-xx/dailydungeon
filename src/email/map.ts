@@ -15,6 +15,8 @@ interface MapGrid {
   cols: number;
   rows: number;
   rooms: Map<string, { id: string; current: boolean }>;
+  /** Known-but-unvisited rooms (an exit from a visited room leads there): drawn as outlines. */
+  unexplored: Set<string>;
   /** "x,y|x,y" keys (sorted) for drawn passages between adjacent rooms. */
   links: Set<string>;
 }
@@ -29,26 +31,33 @@ function buildGrid(
   const discovered = gs.discoveredNodes.filter((id) => campaign.nodes[id]);
   const xs = discovered.map((id) => campaign.nodes[id].x);
   const ys = discovered.map((id) => campaign.nodes[id].y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
   const rooms = new Map<string, { id: string; current: boolean }>();
   for (const id of discovered) {
     const n = campaign.nodes[id];
     rooms.set(key(n.x, n.y), { id, current: id === gs.currentNode });
   }
   const links = new Set<string>();
+  const unexplored = new Set<string>();
   for (const id of discovered) {
     const a = campaign.nodes[id];
     for (const destId of Object.values(a.exits)) {
       const b = campaign.nodes[destId];
-      if (!b || !discovered.includes(destId)) continue;
+      if (!b) continue;
       // Only neighbouring cells can be joined in a grid; the built-in
       // dungeon's passages all are.
       if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) !== 1) continue;
+      if (!discovered.includes(destId)) {
+        unexplored.add(key(b.x, b.y));
+        xs.push(b.x);
+        ys.push(b.y);
+      }
       links.add(linkKey(key(a.x, a.y), key(b.x, b.y)));
     }
   }
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
   return {
+    unexplored,
     minX,
     minY,
     cols: Math.max(...xs) - minX + 1,
@@ -78,7 +87,10 @@ export function renderMapHtml(
       let inner = "";
       if (r % 2 === 0 && c % 2 === 0) {
         const room = g.rooms.get(key(x, y));
-        if (room) {
+        if (!room && g.unexplored.has(key(x, y))) {
+          // An outline only (no title): somewhere you know about but haven't been.
+          inner = `<div style="width:${ROOM_PX - 6}px;height:${ROOM_PX - 6}px;border:3px dashed ${COLORS.mapRoom};"></div>`;
+        } else if (room) {
           // Solid fills only, no dark borders: see COLORS.mapRoom.
           const fill = room.current ? COLORS.accent : COLORS.mapRoom;
           const title = esc(campaign.nodes[room.id].title);
@@ -102,7 +114,7 @@ export function renderMapHtml(
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${rowsHtml.join("")}</table>`;
 }
 
-/** The same map for the plain-text part: [@] you, [ ] visited, --- and | passages. */
+/** The same map for the plain-text part: [@] you, [ ] visited, [?] not yet explored, --- and | passages. */
 export function renderMapText(
   campaign: DndCampaignDefinition,
   gs: Pick<DndGameState, "currentNode" | "discoveredNodes">,
@@ -116,7 +128,7 @@ export function renderMapText(
       const y = g.minY + Math.floor(r / 2);
       if (r % 2 === 0 && c % 2 === 0) {
         const room = g.rooms.get(key(x, y));
-        line += room ? (room.current ? "[@]" : "[ ]") : "   ";
+        line += room ? (room.current ? "[@]" : "[ ]") : g.unexplored.has(key(x, y)) ? "[?]" : "   ";
       } else if (r % 2 === 0) {
         line += g.links.has(linkKey(key(x, y), key(x + 1, y))) ? "---" : "   ";
       } else if (c % 2 === 0) {

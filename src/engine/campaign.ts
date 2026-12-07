@@ -60,7 +60,7 @@ export const SUNKEN_VAULT_CAMPAIGN: DndCampaignDefinition = {
       description:
         "A cracked stone fountain dominates this chamber, long dry. Faded carvings of a thorned tree ring its basin. A dark passage continues south.",
       monsters: [],
-      exits: { down: "twisted_grove", back: "tower_entry" },
+      exits: { south: "twisted_grove", north: "tower_entry" },
     },
     rat_warren: {
       title: "The Rat Warren",
@@ -142,7 +142,7 @@ export const SUNKEN_VAULT_CAMPAIGN: DndCampaignDefinition = {
         },
       ],
       isGoal: true,
-      exits: { up: "dry_fountain" },
+      exits: { north: "dry_fountain" },
     },
   },
 };

@@ -23,10 +23,12 @@ Enemies:
 - Giant Rat — HP 7/7 · AC 12 · attack +4, 1d4+2 · initiative 12 · spots sneaking on 10+
 Exits: south, east, west.
 
-Map (north is up, [@] = you):
-[ ]
- |
-[@]
+Map (north is up, [@] = you, [?] = not yet explored):
+      [ ]
+       |
+[?]---[@]---[?]
+       |
+      [?]
 
 YOUR HERO: BRAKKA THE BARBARIAN (LEVEL 1)
 -----------------------------------------
