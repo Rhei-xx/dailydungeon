@@ -279,7 +279,7 @@ function roomPart(view: EmailView): Part {
     `<p style="${SMALL}"><b style="color:${COLORS.ink};">Exits:</b> ${esc(exits.length > 0 ? exits.join(" · ") : "none")}${esc(searched)}</p>` +
     `<div style="${LABEL}margin:12px 0 6px;">Map · north is up</div>` +
     renderMapHtml(campaign, gs) +
-    `<p style="${SMALL}margin-top:6px;"><span style="color:${COLORS.accent};">■</span> you are here · <span style="color:${COLORS.mapRoom};">■</span> explored</p>`;
+    `<p style="${SMALL}margin-top:6px;"><span style="color:${COLORS.accent};">■</span> you are here · <span style="color:${COLORS.mapRoom};">■</span> explored · <span style="color:${COLORS.mapRoom};">□</span> not yet explored</p>`;
 
   const text = [
     textHeading(`Where you are: ${node.title}`),
@@ -290,7 +290,7 @@ function roomPart(view: EmailView): Part {
       : "The room is clear.",
     `Exits: ${exits.length > 0 ? exits.join(", ") : "none"}.${searched}`,
     "",
-    "Map (north is up, [@] = you):",
+    "Map (north is up, [@] = you, [?] = not yet explored):",
     renderMapText(campaign, gs),
   ].join("\n");
   return { html: row(html), text };

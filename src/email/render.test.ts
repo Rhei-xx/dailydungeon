@@ -108,15 +108,17 @@ describe("renderEmail", () => {
     );
     expect(moved.state.gameState.currentNode).toBe("dry_fountain");
     const south = renderEmail(view({ play: moved.state, events: moved.events }));
-    expect(south.text).toContain("Exits: down, back (The Tower Entry).");
+    expect(south.text).toContain("Exits: south, north (The Tower Entry).");
     // [@] is the bottom room: the fountain is below the tower on a north-up map.
-    expect(south.text).toContain("[ ]\n |\n[@]");
+    expect(south.text).toContain(
+      "      [ ]\n       |\n[?]---[ ]---[?]\n       |\n      [@]\n       |\n      [?]",
+    );
 
     // Back in the tower later: no rats startling from the nest.
     const back = applyTurn(
       moved.state,
       SUNKEN_VAULT_CAMPAIGN,
-      { action: "none", exit: "back" },
+      { action: "none", exit: "north" },
       scriptedDice([]),
     );
     const tower = renderEmail(view({ play: back.state, events: back.events }));
@@ -202,11 +204,11 @@ describe("renderEmail", () => {
 });
 
 describe("renderMapText", () => {
-  it("draws only discovered rooms, joined where both ends are known", () => {
+  it("draws visited rooms, plus an outline for known-but-unvisited ones", () => {
     const { state } = inTowerEntry();
     state.gameState.discoveredNodes.push("goblin_guardpost", "rat_warren");
     expect(renderMapText(SUNKEN_VAULT_CAMPAIGN, state.gameState)).toBe(
-      ["      [ ]", "       |", "[ ]---[@]---[ ]"].join("\n"),
+      ["      [ ]", "       |", "[ ]---[@]---[ ]", "       |", "      [?]"].join("\n"),
     );
   });
 });
