@@ -71,6 +71,10 @@ function freshState(overrides: Partial<DndPlayState> = {}): DndPlayState {
       combat: { node: null, playerFirst: null },
       status: "active",
       turnCount: 0,
+      flags: [],
+      settledTopics: [],
+      camp: null,
+      setbacks: 0,
     },
     turnLog: [],
     ...overrides,
@@ -114,25 +118,26 @@ describe("applyCharacterSheet", () => {
 
   it("fills a missing class and every missing ability score from the dice", () => {
     const abilityRolls = [
-      [6, 6, 6, 1], // STR 18
-      [5, 5, 5, 1], // DEX 15
-      [4, 4, 4, 1], // CON 12
-      [3, 3, 3, 1], // INT 9
-      [2, 2, 2, 1], // WIS 6
-      [1, 1, 1, 1], // CHA 3
+      [6, 6, 6, 1], // 18
+      [5, 5, 5, 1], // 15
+      [4, 4, 4, 1], // 12
+      [3, 3, 3, 1], // 9
+      [2, 2, 2, 1], // 6
+      [1, 1, 1, 1], // 3
     ];
     const dice = scriptedDice([2 /* class: d3 → rogue */, ...abilityRolls.flat()]);
     const { state, events, rolls } = applyCharacterSheet(testCampaign, { name: "Vex" }, dice);
     expect(state.character.class).toBe("Rogue");
+    // A full set is arranged for the class: a rogue's best score goes in DEX.
     expect(state.character.scores).toEqual({
-      strength: 18,
-      dexterity: 15,
-      constitution: 12,
-      intelligence: 9,
-      wisdom: 6,
-      charisma: 3,
+      dexterity: 18,
+      constitution: 15,
+      charisma: 12,
+      wisdom: 9,
+      intelligence: 6,
+      strength: 3,
     });
-    expect(rolls.map((r) => r.label)).toEqual(["STR", "DEX", "CON", "INT", "WIS", "CHA"]);
+    expect(rolls.map((r) => r.label)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Ability roll ${n}`));
     expect(events).toContain("The dice chose your class: Rogue.");
     expect(events.some((e) => e.includes("Rolled all six ability scores"))).toBe(true);
     expect(dice.remaining()).toBe(0);

@@ -179,3 +179,54 @@ describe("parseReply", () => {
     expect(model.json).not.toHaveBeenCalled();
   });
 });
+
+describe("reconcileParsed — people, places and class moves", () => {
+  const ctx: ParseContext = {
+    ...activeContext(),
+    monsters: [],
+    people: [{ id: "wick", name: "Wick", aka: "wick" }],
+    topics: [
+      { key: "wick.potion", who: "Wick", label: "buy", keywords: "buy" },
+      { key: "oriel.king", who: "Oriel", label: "ask", keywords: "king", room: "shrine" },
+      { key: "seed.burn", who: "Seed", label: "burn", keywords: "burn", final: true },
+      { key: "seed.plant", who: "Seed", label: "plant", keywords: "plant", final: true },
+    ],
+    abilities: [{ id: "rage", name: "Rage", blurb: "" }],
+    rooms: [{ id: "shrine", title: "Shrine", camp: true }],
+  };
+  const move = (m: object) =>
+    reconcileParsed({ intent: "move", summary: "x", move: m }, ctx, "x").move;
+
+  it("drops anything that isn't on offer", () => {
+    expect(
+      move({
+        action: "attack",
+        talk: ["wick.potion", "wick.free_gold", 7, "wick.potion"],
+        talkTo: "nobody",
+        abilities: ["rage", "fireball"],
+        equip: "excalibur",
+        travelTo: "treasury",
+      }),
+    ).toMatchObject({
+      talk: ["wick.potion"],
+      talkTo: null,
+      abilities: ["rage"],
+      equip: null,
+      travelTo: null,
+    });
+  });
+
+  it("walks to whoever the player wants to talk to", () => {
+    expect(move({ action: "none", talk: ["oriel.king"] })?.travelTo).toBe("shrine");
+  });
+
+  it("won't choose between two endings", () => {
+    const both = reconcileParsed(
+      { intent: "move", summary: "x", move: { action: "none", talk: ["seed.burn", "seed.plant"] } },
+      ctx,
+      "x",
+    );
+    expect(both.intent).toBe("unclear");
+    expect(move({ action: "none", talk: ["seed.plant"] })?.talk).toEqual(["seed.plant"]);
+  });
+});

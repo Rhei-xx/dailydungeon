@@ -25,6 +25,10 @@ const HELP = `Daily Dungeon: solo D&D by email.
       writing each email to <out> (default out/) as .html and .txt. Never touches
       Gmail. --offline skips Gemini even if GEMINI_API_KEY is set.
 
+  pnpm balance [runs]
+      Play the whole adventure many times with each class and report how long it
+      takes and where heroes fall. Run it after changing rooms or rules.
+
   pnpm state show | decrypt <file> | encrypt <file> | edit
       Inspect or fix the encrypted game (STATE_ENCRYPTION_KEY, STATE_DIR).
 
@@ -148,8 +152,11 @@ async function runPreview(args: string[]): Promise<void> {
     await save(await tick(deps(new Date()), { force: true }));
   }
   if (values.reply !== undefined) {
-    mailbox.receive(values.reply, new Date(Date.now() + 1000), `<preview-${Date.now()}@local>`);
-    await save(await tick(deps(new Date(Date.now() + 2000)), { force: true }));
+    // After the last email even when previews are run back to back.
+    const lastSent = (await store.load())?.mail.lastSentAt;
+    const base = Math.max(Date.now(), lastSent ? new Date(lastSent).getTime() : 0);
+    mailbox.receive(values.reply, new Date(base + 1000), `<preview-${base}@local>`);
+    await save(await tick(deps(new Date(base + 2000)), { force: true }));
   }
 }
 

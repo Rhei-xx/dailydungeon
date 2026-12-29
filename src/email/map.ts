@@ -28,7 +28,10 @@ function buildGrid(
   campaign: DndCampaignDefinition,
   gs: Pick<DndGameState, "currentNode" | "discoveredNodes">,
 ): MapGrid {
-  const discovered = gs.discoveredNodes.filter((id) => campaign.nodes[id]);
+  // Each chapter has its own map, with its own coordinates.
+  const chapter = campaign.nodes[gs.currentNode]?.chapter;
+  const inChapter = (id: string) => campaign.nodes[id]?.chapter === chapter;
+  const discovered = gs.discoveredNodes.filter((id) => campaign.nodes[id] && inChapter(id));
   const xs = discovered.map((id) => campaign.nodes[id].x);
   const ys = discovered.map((id) => campaign.nodes[id].y);
   const rooms = new Map<string, { id: string; current: boolean }>();
@@ -42,7 +45,7 @@ function buildGrid(
     const a = campaign.nodes[id];
     for (const destId of Object.values(a.exits)) {
       const b = campaign.nodes[destId];
-      if (!b) continue;
+      if (!b || !inChapter(destId)) continue;
       // Only neighbouring cells can be joined in a grid; the built-in
       // dungeon's passages all are.
       if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) !== 1) continue;

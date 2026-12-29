@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
+import { ADVENTURES, withLegend } from "../engine/adventures";
+import { awaitingCharacterState } from "../engine/engine";
+import type { DndPlayState } from "../engine/types";
 import { CLASS_SUMMARIES } from "../engine/rules";
 import { heuristicParse } from "./heuristic-parse";
-import type { ParseContext } from "./reply-types";
+import { buildParseContext, type ParseContext } from "./reply-types";
 
 const ctx: ParseContext = {
   status: "active",
   roomTitle: "The Tower Entry",
   monsters: ["Giant Rat"],
   exits: ["north", "east", "west"],
+  lockedExits: [],
+  people: [],
+  topics: [],
+  abilities: [],
+  spareGear: [],
+  rooms: [],
   hasPotion: true,
   classes: CLASS_SUMMARIES,
 };
@@ -96,5 +105,71 @@ describe("heuristicParse — character creation", () => {
       name: "Vex",
       class: "rogue",
     });
+  });
+});
+
+describe("heuristicParse — people, places and class moves", () => {
+  const campaign = withLegend(ADVENTURES.roots_below, { name: "Isolde", class: "Fighter" });
+  function at(room: string, change: (p: DndPlayState) => void = () => {}) {
+    const play = awaitingCharacterState(campaign);
+    play.gameState.status = "active";
+    play.gameState.currentNode = room;
+    play.gameState.discoveredNodes = ["root_stair", "lantern_camp", "fungal_gallery", room];
+    play.gameState.monsterHp = { gallery_blight_a: 0, gallery_blight_b: 0 };
+    change(play);
+    return buildParseContext(play, campaign);
+  }
+  const read = (text: string, ctx: ParseContext) => heuristicParse(text, ctx).move;
+
+  it("matches what's said to the topics on offer", () => {
+    const camp = at("lantern_camp");
+    expect(read("Ask Wick about Isolde", camp)?.talk).toEqual(["wick.legend"]);
+    expect(read("What's wrong with the tree?", camp)?.talk).toEqual(["wick.tree"]);
+    const chat = read("talk to the old pedlar", camp);
+    expect(chat).toMatchObject({ talkTo: "wick" });
+    expect(chat?.talk).toBeUndefined();
+  });
+
+  it("buys a potion without drinking one", () => {
+    const move = read("Buy a healing potion from Wick", at("lantern_camp"));
+    expect(move).toMatchObject({ talk: ["wick.potion"], drinkPotion: false, action: "none" });
+  });
+
+  it("tells persuading from fighting", () => {
+    const skiv = at("skivs_hollow");
+    expect(read("Persuade Skiv to fight with me", skiv)).toMatchObject({
+      action: "none",
+      talk: ["skiv.recruit"],
+    });
+    const hall = at("feast_hall");
+    expect(read("Attack Nokka!", hall)).toMatchObject({ action: "attack", target: "Nokka" });
+    expect(read("Attack Nokka!", hall)?.talk).toBeUndefined();
+    expect(read("Convince Nokka the Mold Mother is the enemy", hall)?.talk).toEqual([
+      "nokka.enemy",
+    ]);
+  });
+
+  it("walks back to camp to rest, or to buy something", () => {
+    const hollow = at("skivs_hollow");
+    expect(read("Go back to camp and rest", hollow)).toMatchObject({
+      travelTo: "lantern_camp",
+      rest: true,
+    });
+    expect(read("Buy a healing potion from Wick", hollow)).toMatchObject({
+      travelTo: "lantern_camp",
+      talk: ["wick.potion"],
+    });
+  });
+
+  it("uses class moves only if the hero has them", () => {
+    const hall = at("feast_hall");
+    expect(read("Second wind, then attack", hall)?.abilities).toEqual(["second_wind"]);
+    expect(read("Rage and attack", hall)?.abilities).toBeUndefined();
+  });
+
+  it("never picks an ending when the words point at two", () => {
+    const seed = at("seed_chamber");
+    expect(read("Plant it in the sun", seed)?.talk).toEqual(["seed.plant"]);
+    expect(read("Don't burn it, plant it", seed)?.talk ?? []).toEqual([]);
   });
 });

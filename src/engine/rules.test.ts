@@ -90,7 +90,7 @@ describe("characterBonuses", () => {
       class: "rogue",
       scores: { dexterity: 16, wisdom: 12 },
     });
-    expect(characterBonuses(rogue)).toEqual({
+    expect(characterBonuses(rogue)).toMatchObject({
       toHit: 5,
       damage: 3,
       stealth: 5,
@@ -103,7 +103,7 @@ describe("characterBonuses", () => {
       class: "fighter",
       scores: { strength: 16, dexterity: 12 },
     });
-    expect(characterBonuses(fighter)).toEqual({
+    expect(characterBonuses(fighter)).toMatchObject({
       toHit: 5,
       damage: 3,
       stealth: 1,

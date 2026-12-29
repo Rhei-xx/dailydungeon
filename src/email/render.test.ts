@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { ADVENTURES, withLegend } from "../engine/adventures";
 import { SUNKEN_VAULT_CAMPAIGN } from "../engine/campaign";
-import { scriptedDice } from "../engine/dice";
+import { scriptedDice, seededDice } from "../engine/dice";
 import { applyCharacterSheet, applyTurn, awaitingCharacterState } from "../engine/engine";
 import type { DndPlayState } from "../engine/types";
 import { REPLY_MARKER } from "../mail/reply-text";
@@ -210,5 +211,44 @@ describe("renderMapText", () => {
     expect(renderMapText(SUNKEN_VAULT_CAMPAIGN, state.gameState)).toBe(
       ["      [ ]", "       |", "[ ]---[@]---[ ]", "       |", "      [?]"].join("\n"),
     );
+  });
+});
+
+describe("renderEmail — The Roots Below", () => {
+  const campaign = withLegend(ADVENTURES.roots_below);
+  const start = applyCharacterSheet(
+    campaign,
+    { name: "Vex", class: "rogue", scores: ALL_TENS },
+    scriptedDice([]),
+  ).state;
+
+  it("shows who's in the room, what you could say, and what the hero can do", () => {
+    const camp = applyTurn(start, campaign, { action: "none", exit: "south" }, scriptedDice([]));
+    const email = renderEmail(view({ campaign, play: camp.state, ...camp }));
+    expect(email.text).toMatchSnapshot();
+    expect(email.html).toContain("Wick, an old halfling pedlar");
+  });
+
+  it("folds each swing of a long fight into one line", () => {
+    const state = structuredClone(start);
+    state.gameState.currentNode = "midden";
+    const fight = applyTurn(
+      state,
+      campaign,
+      { action: "attack", rolls: { toHit: 15, damage: 4 } },
+      seededDice("fold"),
+    );
+    const text = renderEmail(view({ campaign, play: fight.state, ...fight })).text;
+    expect(text).toMatch(
+      /- Round 1: Your attack on the Midden Grub: your own roll = 15 \(vs AC 12 — hit, 4 damage \(your own roll\), \d sneak attack/,
+    );
+    expect(text).not.toContain("Your damage to");
+  });
+
+  it("draws only the chapter you're in", () => {
+    const gs = structuredClone(start.gameState);
+    gs.discoveredNodes = ["root_stair", "lantern_camp", "mother_spore", "broken_quay"];
+    gs.currentNode = "broken_quay";
+    expect(renderMapText(campaign, gs)).toBe("[@]---[?]");
   });
 });
