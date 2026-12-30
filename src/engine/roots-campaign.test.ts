@@ -72,7 +72,7 @@ describe("The Roots Below: data", () => {
       }
       for (const m of node.monsters) {
         expect(text, `${id} names ${m.name}`).not.toMatch(
-          new RegExp(`\b${m.name.split(" ").at(-1)!.toLowerCase()}s?\b`),
+          new RegExp(`\\b${m.name.split(" ").at(-1)!.toLowerCase()}s?\\b`),
         );
       }
       for (const p of node.npcs ?? []) {
@@ -142,6 +142,14 @@ describe("withLegend", () => {
 
 describe("The Roots Below: playing it", () => {
   for (const classId of CLASS_IDS) {
+    it(`is forgiving to a ${classId} who looks around but fights carelessly`, () => {
+      const runs = Array.from({ length: 24 }, (_, i) =>
+        playthrough(campaign, classId, "casual", `casual|${i}`),
+      );
+      expect(runs.every((r) => r.won)).toBe(true);
+      expect(runs.reduce((n, r) => n + r.setbacks, 0) / runs.length).toBeLessThan(4);
+    });
+
     it(`can be finished by a ${classId} who looks around, without constant setbacks`, () => {
       const runs = Array.from({ length: 12 }, (_, i) =>
         playthrough(campaign, classId, "thorough", `test|${i}`),

@@ -1,6 +1,7 @@
 import {
   endingReached,
   exitDirections,
+  explorePaths,
   isPresent,
   livingMonsters,
   lockOn,
@@ -481,6 +482,9 @@ function moveExamples(view: EmailView): string[] {
     examples.push(`Attack ${foeName(living[0])}${ready ? ` and use ${ready.name}` : ""}.`);
     if (exits.length > 0) examples.push(`Sneak past and go ${exits[0]}.`);
     examples.push(hasPotion ? "Dodge, and drink a potion." : "Dodge.");
+    const hurt = play.character.currentHp <= play.character.maxHp / 2;
+    if (view.campaign.rules && hurt && gs.camp && explorePaths(campaign, gs).has(gs.camp))
+      examples.push("Run back to camp and rest.");
   } else {
     if (say) examples.push(say);
     if (unsearched) examples.push("Search the room.");

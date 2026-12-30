@@ -161,6 +161,15 @@ describe("heuristicParse — people, places and class moves", () => {
     });
   });
 
+  it("reads the email's own advice to run back to camp", () => {
+    const fight = at("fungal_gallery", (p) => (p.gameState.monsterHp = {}));
+    expect(fight.monsters).toHaveLength(2);
+    expect(read("Run back to camp and rest.", fight)).toMatchObject({
+      travelTo: "lantern_camp",
+      rest: true,
+    });
+  });
+
   it("uses class moves only if the hero has them", () => {
     const hall = at("feast_hall");
     expect(read("Second wind, then attack", hall)?.abilities).toEqual(["second_wind"]);

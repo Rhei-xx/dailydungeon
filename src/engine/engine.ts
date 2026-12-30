@@ -907,6 +907,19 @@ export function applyTurn(
   let travelTo = input.travelTo && campaign.nodes[input.travelTo] ? input.travelTo : null;
   if (travelTo === gs.currentNode) travelTo = null;
 
+  // "Go back to camp" with enemies about means running for it, whether or not
+  // they said "flee". Pushing on into the unknown still needs saying outright.
+  if (multiRound && action === "none" && startedAmong.length > 0 && (!parleying || parleyFailed)) {
+    const known = explorePaths(campaign, gs);
+    const next = Object.entries(here().exits).find(([k]) => k.toLowerCase() === exit)?.[1];
+    if (travelTo && known.has(travelTo)) {
+      action = "flee";
+      exit = null;
+    } else if (!travelTo && exit && next && known.get(next)?.length === 1) {
+      action = "flee";
+    }
+  }
+
   // Leaving a fight for an explored room starts with the first step towards it.
   if (travelTo && !exit && startedAmong.length > 0 && (action === "flee" || action === "sneak")) {
     exit = explorePaths(campaign, gs).get(travelTo)?.[0] ?? null;

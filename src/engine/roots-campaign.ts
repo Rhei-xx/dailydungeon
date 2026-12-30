@@ -41,23 +41,23 @@ function foe(id: string, name: string, s: FoeStats, extra: FoeExtras = {}): DndM
 const gold = (n: number): { reward: DndEffect } => ({ reward: { gold: n } });
 
 // --- Stat blocks -------------------------------------------------------------
-const CAVE_RAT: FoeStats = { hp: 5, ac: 12, hit: 3, dmg: "1d4+1", xp: 10, dex: 2 };
-const TWIG_BLIGHT: FoeStats = { hp: 6, ac: 12, hit: 3, dmg: "1d4+1", xp: 12, sight: 8 };
-const VINE: FoeStats = { hp: 14, ac: 11, hit: 4, dmg: "1d6+1", xp: 25, dex: 0, sight: 8 };
-const GRUB: FoeStats = { hp: 20, ac: 12, hit: 4, dmg: "1d6+2", xp: 30, dex: 0, sight: 9 };
-const GOBLIN: FoeStats = { hp: 8, ac: 13, hit: 4, dmg: "1d6+1", xp: 15, dex: 2, sight: 9 };
-const SENTINEL: FoeStats = { hp: 24, ac: 15, hit: 4, dmg: "1d8+1", xp: 40, dex: -1, sight: 8 };
-const NOKKA: FoeStats = { hp: 18, ac: 14, hit: 5, dmg: "1d8+2", xp: 50, dex: 2, sight: 11 };
-const SPORELING: FoeStats = { hp: 7, ac: 10, hit: 4, dmg: "1d4+2", xp: 15, dex: -1 };
-const MOLD_MOTHER: FoeStats = { hp: 46, ac: 13, hit: 5, dmg: "1d10+2", xp: 120, dex: 0 };
+const CAVE_RAT: FoeStats = { hp: 5, ac: 12, hit: 3, dmg: "1d4", xp: 10, dex: 2 };
+const TWIG_BLIGHT: FoeStats = { hp: 6, ac: 12, hit: 3, dmg: "1d4", xp: 12, sight: 8 };
+const VINE: FoeStats = { hp: 14, ac: 11, hit: 3, dmg: "1d6", xp: 25, dex: 0, sight: 8 };
+const GRUB: FoeStats = { hp: 20, ac: 12, hit: 4, dmg: "1d6+1", xp: 30, dex: 0, sight: 9 };
+const GOBLIN: FoeStats = { hp: 8, ac: 13, hit: 4, dmg: "1d6", xp: 15, dex: 2, sight: 9 };
+const SENTINEL: FoeStats = { hp: 24, ac: 14, hit: 4, dmg: "1d8", xp: 40, dex: -1, sight: 8 };
+const NOKKA: FoeStats = { hp: 18, ac: 14, hit: 4, dmg: "1d8+1", xp: 50, dex: 2, sight: 11 };
+const SPORELING: FoeStats = { hp: 7, ac: 10, hit: 4, dmg: "1d4+1", xp: 15, dex: -1 };
+const MOLD_MOTHER: FoeStats = { hp: 42, ac: 13, hit: 5, dmg: "1d10+1", xp: 120, dex: 0 };
 
 const DROWNED: FoeStats = { hp: 15, ac: 12, hit: 5, dmg: "1d6+3", xp: 25, dex: 0, sight: 9 };
-const MIMIC: FoeStats = { hp: 50, ac: 13, hit: 6, dmg: "2d6+3", xp: 110, dex: 0, sight: 12 };
-const GRAFTED: FoeStats = { hp: 26, ac: 13, hit: 5, dmg: "1d8+3", xp: 40, dex: 1 };
+const MIMIC: FoeStats = { hp: 46, ac: 13, hit: 6, dmg: "2d6+2", xp: 110, dex: 0, sight: 12 };
+const GRAFTED: FoeStats = { hp: 24, ac: 13, hit: 5, dmg: "1d8+2", xp: 40, dex: 1 };
 const GARGOYLE: FoeStats = { hp: 32, ac: 15, hit: 5, dmg: "1d8+3", xp: 50, dex: 0, sight: 11 };
 const SERPENT: FoeStats = { hp: 68, ac: 14, hit: 6, dmg: "2d6+4", xp: 130, dex: 3, sight: 11 };
 const GRAFTED_KNIGHT: FoeStats = { hp: 36, ac: 16, hit: 6, dmg: "1d10+3", xp: 60, dex: 0 };
-const ABBOT: FoeStats = { hp: 105, ac: 15, hit: 7, dmg: "1d10+4", xp: 250, dex: 1, sight: 13 };
+const ABBOT: FoeStats = { hp: 95, ac: 15, hit: 6, dmg: "1d10+4", xp: 250, dex: 1, sight: 13 };
 
 const BARK_WIGHT: FoeStats = { hp: 44, ac: 15, hit: 7, dmg: "1d10+4", xp: 90, dex: 1, sight: 12 };
 const THORN_HOUND: FoeStats = { hp: 28, ac: 14, hit: 7, dmg: "1d8+3", xp: 60, dex: 3, sight: 14 };
@@ -66,7 +66,7 @@ const MEMORY: FoeStats = { hp: 46, ac: 16, hit: 7, dmg: "1d10+4", xp: 100, dex: 
 const ELDER: FoeStats = { hp: 110, ac: 15, hit: 9, dmg: "3d8+4", xp: 220, dex: -1, sight: 10 };
 const SAPLING: FoeStats = { hp: 18, ac: 13, hit: 6, dmg: "1d6+3", xp: 40, dex: 2 };
 const KINGSGUARD: FoeStats = { hp: 58, ac: 17, hit: 9, dmg: "2d8+5", xp: 130, dex: 1, sight: 13 };
-const KING: FoeStats = { hp: 185, ac: 17, hit: 10, dmg: "2d8+7", xp: 500, dex: 2, sight: 15 };
+const KING: FoeStats = { hp: 165, ac: 17, hit: 9, dmg: "2d8+5", xp: 500, dex: 2, sight: 15 };
 
 // --- Gear ----------------------------------------------------------------------
 const GEAR = {
@@ -1026,7 +1026,7 @@ export const ROOTS_BELOW_CAMPAIGN: DndCampaignDefinition = {
         foe(
           "vell_dry",
           "Abbot Vell",
-          { ...ABBOT, hp: 84, ac: 14 },
+          { ...ABBOT, hp: 78, ac: 14 },
           {
             proper: true,
             when: ["altar_dry"],
@@ -1380,7 +1380,7 @@ export const ROOTS_BELOW_CAMPAIGN: DndCampaignDefinition = {
         foe(
           "king_named",
           "Hollow King",
-          { ...KING, hp: 155, ac: 16, hit: 9 },
+          { ...KING, hp: 145, ac: 16, hit: 8 },
           {
             attacks: 2,
             when: ["true_name"],
