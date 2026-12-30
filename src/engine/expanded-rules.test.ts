@@ -313,6 +313,28 @@ describe("getting around", () => {
     expect(next.gameState.currentNode).toBe("camp");
   });
 
+  it("runs for it when told to go back somewhere mid-fight, without the word flee", () => {
+    const toCamp = play(inDen(), { travelTo: "camp", rest: true }, [18, 4]);
+    expect(toCamp.state.gameState.currentNode).toBe("camp");
+    expect(toCamp.state.character.currentHp).toBe(toCamp.state.character.maxHp);
+    expect(toCamp.events[0]).toContain("You turn to run");
+    const west = play(inDen(), { exit: "west" }, [2]);
+    expect(west.state.gameState.currentNode).toBe("camp");
+  });
+
+  it("still won't stroll past enemies into the unknown", () => {
+    const campaign = world();
+    delete campaign.nodes.den.locks;
+    const { state, events } = play(
+      inDen(hero("fighter", campaign)),
+      { exit: "east" },
+      [2],
+      campaign,
+    );
+    expect(state.gameState.currentNode).toBe("den");
+    expect(events.some((e) => e.includes("Enemies still block the way"))).toBe(true);
+  });
+
   it("only finds ways back through explored, cleared rooms", () => {
     const state = inDen();
     state.gameState.currentNode = "camp";

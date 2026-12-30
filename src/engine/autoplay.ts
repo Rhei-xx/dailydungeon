@@ -20,6 +20,9 @@ import type { DndCampaignDefinition, DndClassId, DndPlayState, DndTurnInput } fr
 export type PlayStyle =
   /** Talks to everyone, searches everything, sees every room. */
   | "thorough"
+  /** Sees and talks to as much, but fights like a busy person: drinks late, forgets
+   *  class moves outside a pinch, never retreats, and moves on half-healed. */
+  | "casual"
   /** Heads for the way down, ignoring people, loot and side rooms. */
   | "rush";
 
@@ -58,27 +61,36 @@ function chooseMove(
   const topics = openTopics(node, gs, ch);
   const ready = heroAbilities(ch).filter((a) => a.left > 0 && a.id !== "reckless");
   const hurt = ch.currentHp / ch.maxHp;
+  const casual = style === "casual";
+  const looksAround = style !== "rush";
 
   if (foes.length > 0) {
     const offer = topics.find((t) => !t.topic.cost && (t.topic.gives || t.topic.check));
     const freshFight = foes.every((m) => (gs.monsterHp[m.id] ?? m.hp) === m.hp);
-    if (style === "thorough" && offer && freshFight) return { action: "none", talk: [offer.key] };
-    if (hurt <= 0.35 && potions(play) === 0 && !ready.some((a) => a.id === "second_wind")) {
+    if (looksAround && offer && freshFight) return { action: "none", talk: [offer.key] };
+    if (
+      !casual &&
+      hurt <= 0.35 &&
+      potions(play) === 0 &&
+      !ready.some((a) => a.id === "second_wind")
+    ) {
       const camp = gs.camp && explorePaths(campaign, gs).has(gs.camp) ? gs.camp : null;
       if (camp) return { action: "flee", travelTo: camp, rest: true };
     }
     const total = foes.reduce((n, m) => n + (gs.monsterHp[m.id] ?? m.hp), 0);
     return {
       action: "attack",
-      drinkPotion: hurt <= 0.5,
+      drinkPotion: hurt <= (casual ? 0.34 : 0.5),
       abilities: ready
-        .filter((a) => (a.id === "second_wind" ? hurt <= 0.6 : total > 10))
+        .filter((a) =>
+          a.id === "second_wind" ? hurt <= 0.6 : total > 10 && !(casual && hurt > 0.5),
+        )
         .map((a) => a.id),
     };
   }
 
   const move: DndTurnInput = { action: "none" };
-  if (style === "thorough") {
+  if (looksAround) {
     move.talk = topics
       .filter((t) => !t.topic.cost && !(t.npc.id === "seed" && t.key !== "seed.ask"))
       // Kind words first; threats close doors.
@@ -103,7 +115,7 @@ function chooseMove(
 
   // Not fit to go on: rest here, or walk back to camp.
   const spent = Object.values(ch.abilitiesUsed).some((n) => n > 0);
-  if (hurt < 0.7 || (node.safe && (hurt < 1 || spent))) {
+  if (hurt < (casual ? 0.5 : 0.7) || (node.safe && (hurt < 1 || (spent && !casual)))) {
     if (node.safe || ch.shortRests > 0) return { ...move, rest: true };
     if (gs.camp && explorePaths(campaign, gs).has(gs.camp))
       return { ...move, travelTo: gs.camp, rest: true };
@@ -157,7 +169,7 @@ function chooseMove(
     action: "attack",
     travelTo: next.from === gs.currentNode ? null : next.from,
     exit: next.exit,
-    abilities: ready.filter((a) => a.id !== "second_wind").map((a) => a.id),
+    abilities: casual ? [] : ready.filter((a) => a.id !== "second_wind").map((a) => a.id),
   };
 }
 

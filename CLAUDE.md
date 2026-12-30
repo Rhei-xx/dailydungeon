@@ -61,8 +61,11 @@ GitHub Actions (hourly) → pnpm tick → due today? → IMAP: replies from PLAY
   (`effect.text`) come back as `scenes` and are emailed word for word; Gemini only leads up to
   them. Any flag that's waited on must be set somewhere (tested).
 - After changing rooms, monsters or rules, run `pnpm balance` (`autoplay.ts` plays the
-  adventure hundreds of times). Targets: every run finishes, 1–3 setbacks for a player who
-  looks around, most fights 2–3 days.
+  adventure hundreds of times; `pnpm balance 200 casual` plays one style). Judge difficulty by
+  the **casual** style, which looks around but fights carelessly, as people do: every run
+  finishes, 1–3 setbacks, most fights 2–3 days. `thorough` plays near-perfectly, so it reads easy.
+- With enemies in the room, "go back to camp" (or to any explored room) counts as fleeing;
+  only pushing on into an unexplored room is blocked until the player says sneak or flee.
 - `src/ai/` — `TextModel` interface over `@google/genai`. `reconcileParsed` treats model
   output as untrusted: everything is type/range-checked, and the intent is forced to fit the
   game state. Topics, people, rooms, class moves and gear are only accepted from the lists the
@@ -107,7 +110,9 @@ Config (env): `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `PLAYER_EMAIL`, `STATE_ENCRYPT
 - [ ] **Home Docker box** — run `pnpm tick` from cron in a container with `STATE_DIR` on
       a volume (no git commit step).
 - [x] **Balance pass** — done for _The Roots Below_ with setbacks, class moves, camps and
-      `pnpm balance` (Dec 2026). The Vault keeps its original, lethal rules.
+      `pnpm balance` (Dec 2026). The Vault keeps its original, lethal rules. Eased a little
+      before its first live turn, at the owner's request: softer hits in chapter one and
+      from the bosses, about 40% fewer setbacks (casual style), same length.
 - [x] **More adventures** — _The Roots Below_, the Vault's sequel, with levels, gear, people
       and multi-round fights (Dec 2026). The owner finished the Vault on their third hero, in
       27 turns, and found it short. _Awaiting live play: watch how Gemini maps free text to

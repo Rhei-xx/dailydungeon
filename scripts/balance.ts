@@ -2,7 +2,7 @@ import { ADVENTURES, CURRENT_ADVENTURE } from "../src/engine/adventures";
 import { playthrough, type PlayStyle } from "../src/engine/autoplay";
 import { CLASS_IDS } from "../src/engine/rules";
 
-/** `pnpm balance [runs]`: play the current adventure many times and report how it goes. */
+/** `pnpm balance [runs] [style]`: play the current adventure many times and report how it goes. */
 const runs = Number(process.argv[2] ?? 200);
 const campaign = ADVENTURES[CURRENT_ADVENTURE];
 const mean = (ns: number[]) => (ns.length ? ns.reduce((a, b) => a + b, 0) / ns.length : 0);
@@ -10,7 +10,10 @@ const pct = (ns: number[], p: number) =>
   [...ns].sort((a, b) => a - b)[Math.min(ns.length - 1, Math.floor(ns.length * p))];
 const f = (n: number) => n.toFixed(1);
 
-for (const style of ["thorough", "rush"] as PlayStyle[]) {
+const STYLES: PlayStyle[] = ["thorough", "casual", "rush"];
+const only = STYLES.filter((s) => s === process.argv[3]);
+
+for (const style of only.length > 0 ? only : STYLES) {
   for (const classId of CLASS_IDS) {
     const games = Array.from({ length: runs }, (_, i) =>
       playthrough(campaign, classId, style, `${style}|${classId}|${i}`),

@@ -229,6 +229,22 @@ describe("renderEmail — The Roots Below", () => {
     expect(email.html).toContain("Wick, an old halfling pedlar");
   });
 
+  it("suggests running back to camp only when a fight is going badly", () => {
+    const campaign = ADVENTURES.roots_below;
+    let play = applyCharacterSheet(
+      campaign,
+      { name: "Brakka", class: "barbarian", scores: ALL_TENS },
+      scriptedDice([]),
+    ).state;
+    for (let i = 0; i < 2; i++) {
+      play = applyTurn(play, campaign, { action: "none", exit: "south" }, scriptedDice([])).state;
+    }
+    const hint = "Run back to camp and rest.";
+    expect(renderEmail(view({ campaign, play })).text).not.toContain(hint);
+    play.character.currentHp = 4;
+    expect(renderEmail(view({ campaign, play })).text).toContain(hint);
+  });
+
   it("folds each swing of a long fight into one line", () => {
     const state = structuredClone(start);
     state.gameState.currentNode = "midden";
