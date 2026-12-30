@@ -15,13 +15,122 @@ export interface DndCharacter {
   attackAbility: DndAbility;
   weapon: string;
   damageDie: string;
+  /** Consumables and keepsakes, as display strings ("Health Potion x2"). */
   inventory: string[];
   modifiers: Record<DndAbility, number>;
   scores: Record<DndAbility, number>;
   skillProficiencies: string[];
+  xp: number;
+  gold: number;
+  /** Magic gear owned; at most one per slot is worn (see `equipped`). */
+  gear: DndGear[];
+  /** Slot -> id of the gear worn there. */
+  equipped: Partial<Record<DndGearSlot, string>>;
+  /** Ability id -> uses spent since the last rest. */
+  abilitiesUsed: Record<string, number>;
+  /** Short rests left before the next full rest at a camp. */
+  shortRests: number;
 }
 
-export interface DndMonster {
+export type DndGearSlot = "weapon" | "armor" | "trinket";
+
+/** A piece of magic gear. Its bonuses apply only while worn. */
+export interface DndGear {
+  id: string;
+  /** "{weapon}" becomes the finder's own weapon type, e.g. "Rootsteel Greataxe". */
+  name: string;
+  slot: DndGearSlot;
+  toHit?: number;
+  damage?: number;
+  ac?: number;
+  stealth?: number;
+  perception?: number;
+  social?: number;
+  maxHp?: number;
+}
+
+/** Moves a hero can call on by name; the passive class features aren't listed here. */
+export type DndAbilityId = "second_wind" | "action_surge" | "vanish" | "rage" | "reckless";
+
+/** What talking to someone, searching a room or felling a boss gives you. */
+export interface DndEffect {
+  /** What is said or seen — the narrator may dress it up but not change it. */
+  text?: string;
+  /** Story flags to set; `when` / `unless` / `locks` elsewhere react to them. */
+  flags?: string[];
+  items?: string[];
+  gear?: DndGear[];
+  gold?: number;
+  xp?: number;
+}
+
+/** Present only when every `when` flag is set and no `unless` flag is. */
+export interface DndCondition {
+  when?: string[];
+  unless?: string[];
+}
+
+export type DndSocialSkill = "Persuasion" | "Intimidation" | "Deception";
+
+/** One thing you can say to (or do with, or buy from) someone. */
+export interface DndTopic extends DndCondition {
+  id: string;
+  /** Player-facing, after "You could …": "ask about the white tree". */
+  label: string;
+  /** Regex source for the keyword reader. */
+  keywords: string;
+  /** Inventory item handed over; the topic only shows while you have it. */
+  gives?: string;
+  /** Price in gold. */
+  cost?: number;
+  check?: { skill: DndSocialSkill; dc: number };
+  success: DndEffect;
+  /** Only with `check`. A failed check closes this approach for good. */
+  fail?: DndEffect;
+  /** Can be done again and again (shop goods). Otherwise once. */
+  repeat?: boolean;
+}
+
+export interface DndNpc extends DndCondition {
+  id: string;
+  name: string;
+  /** Regex source: what the player may call them. */
+  aka: string;
+  /** Shown in the room. */
+  look: string;
+  /** Voice notes for the narrator. */
+  persona: string;
+  /** Said when the player just chats, or asks about something with no topic. */
+  smalltalk: string;
+  topics: DndTopic[];
+  /** Will talk while the enemies in the room are still hostile. */
+  parley?: boolean;
+}
+
+/** Someone who fights beside you once `flag` is set. */
+export interface DndAlly {
+  flag: string;
+  name: string;
+  toHit: number;
+  damage: string;
+  /** Only in these rooms. */
+  nodes: string[];
+}
+
+export interface DndChapter {
+  id: string;
+  title: string;
+  /** Shown on first entering the chapter. */
+  intro: string;
+}
+
+export interface DndEnding {
+  flag: string;
+  title: string;
+  text: string;
+}
+
+export interface DndMonster extends DndCondition {
   id: string;
   name: string;
   hp: number;
@@ -33,6 +142,13 @@ export interface DndMonster {
   damage: string;
   dexMod: number;
   passivePerception: number;
+  /** A name rather than a kind: no "the" in front. */
+  proper?: boolean;
+  /** Attacks per round (default 1). */
+  attacks?: number;
+  xp?: number;
+  /** Collected the moment it falls. */
+  reward?: DndEffect;
 }
 
 export interface DndCampaignNode {
@@ -46,6 +162,8 @@ export interface DndCampaignNode {
   encounter?: string;
   /** Shown once every monster here is dead. */
   cleared?: string;
+  /** Shown once the monsters here have been talked down or moved on. */
+  calm?: string;
   /** A hint at this room's `loot`, shown until the room has been searched. */
   lootHint?: string;
   monsters: DndMonster[];
@@ -54,7 +172,27 @@ export interface DndCampaignNode {
    *  (the map is drawn north-up). "down"/"up"/"back" are not compass moves. */
   exits: Record<string, string>;
   loot?: string[];
+  /** Found along with `loot` on a successful search. */
+  treasure?: DndEffect;
   isGoal?: boolean;
+  /** Chapter id; the map only shows the chapter you're in. */
+  chapter?: string;
+  /** A camp: full rests, and where you wake after a setback. */
+  safe?: boolean;
+  /** Exit direction -> the story flag that opens it, and why it's shut until then. */
+  locks?: Record<string, { flag: string; text: string }>;
+  npcs?: DndNpc[];
+}
+
+export interface DndRules {
+  /** Combat rounds one "attack" email plays through. */
+  roundsPerTurn: number;
+  /** At 0 HP: the run ends, or you wake at the last camp having lost something. */
+  onDefeat: "end" | "setback";
+  /** Perception total needed to find what a room hides. */
+  searchDc: number;
+  /** Whether a failed search can be tried again. */
+  retrySearch: boolean;
 }
 
 export interface DndCampaignDefinition {
@@ -64,11 +202,23 @@ export interface DndCampaignDefinition {
   startNode: string;
   goalNode: string;
   nodes: Record<string, DndCampaignNode>;
+  /** Defaults to the original rules: one round a turn, death is final. */
+  rules?: DndRules;
+  /** The opening paragraph on the welcome email (default: the first room's description). */
+  intro?: string;
+  chapters?: DndChapter[];
+  allies?: DndAlly[];
+  /** When present, the campaign is won by reaching one of these, not by clearing the goal room. */
+  endings?: DndEnding[];
+  /** Closing lines on the victory email, for the flags that were set. */
+  epilogues?: ({ text: string } & DndCondition)[];
 }
 
 export interface DndCombatTracker {
   node: string | null;
   playerFirst: boolean | null;
+  /** A barbarian's rage lasts until the fight is over. */
+  raging?: boolean;
 }
 
 export type DndGameStatus = "awaiting_character" | "active" | "dead" | "won";
@@ -83,6 +233,13 @@ export interface DndGameState {
   combat: DndCombatTracker;
   status: DndGameStatus;
   turnCount: number;
+  /** Story flags set so far. */
+  flags: string[];
+  /** Topics already settled, as "npc.topic". */
+  settledTopics: string[];
+  /** The last camp reached — where a setback wakes you. */
+  camp: string | null;
+  setbacks: number;
 }
 
 export interface DndTurnLogEntry {
@@ -111,6 +268,8 @@ export interface DndPlayerRolls {
   stealth?: number | null;
   perception?: number | null;
   heal?: number | null;
+  /** Persuasion, intimidation or deception — whichever the conversation calls for. */
+  social?: number | null;
 }
 
 /** One interpreted move, as parsed from the player's email reply. At most one
@@ -122,6 +281,18 @@ export interface DndTurnInput {
   exit?: string | null;
   drinkPotion?: boolean;
   search?: boolean;
+  /** Name of the enemy to go for first. */
+  target?: string | null;
+  abilities?: DndAbilityId[];
+  /** Topics to raise, as "npc.topic", in order. */
+  talk?: string[];
+  /** Someone to chat to without a listed topic (npc id). */
+  talkTo?: string | null;
+  /** Gear id to put on. */
+  equip?: string | null;
+  rest?: boolean;
+  /** An explored room to walk back to; `exit` is then taken from there. */
+  travelTo?: string | null;
   rolls?: DndPlayerRolls;
   /** One-line restatement of the move, echoed back in the next email and kept in the turn log. */
   summary?: string;
@@ -148,10 +319,17 @@ export interface DndRollRecord {
   total: number;
   /** Verdict shown next to the roll, e.g. "vs AC 15 — hit". */
   outcome?: string;
+  /** Combat round, in campaigns where one email plays several. */
+  round?: number;
 }
 
 export interface DndEngineResult {
   state: DndPlayState;
+  /** What happened, mechanically: a line each. */
   events: string[];
   rolls: DndRollRecord[];
+  /** Written story passages (speech, discoveries), shown word for word. */
+  scenes: string[];
+  /** Set when this turn opened a new chapter. */
+  chapter?: DndChapter;
 }

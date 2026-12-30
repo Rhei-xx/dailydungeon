@@ -2,9 +2,16 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { SUNKEN_VAULT_CAMPAIGN } from "../engine/campaign";
-import { awaitingCharacterState } from "../engine/engine";
-import type { DndPlayState } from "../engine/types";
+import {
+  ADVENTURES,
+  CURRENT_ADVENTURE,
+  FIRST_ADVENTURE,
+  isAdventureId,
+  withLegend,
+  type AdventureId,
+} from "../engine/adventures";
+import { awaitingCharacterState, upgradePlayState } from "../engine/engine";
+import type { DndCampaignDefinition, DndCharacter, DndPlayState } from "../engine/types";
 import { decryptSecret, encryptSecret, type EncryptedPayload } from "./crypto";
 
 /**
@@ -18,6 +25,9 @@ export interface GameFile {
    *  the dice seed and of outgoing Message-IDs, so neither repeats across
    *  restarts. */
   campaignId: string;
+  /** Which adventure `play` is in. Saves from before there was a choice lack
+   *  it on disk; loading fills it in. */
+  adventure: AdventureId;
   play: DndPlayState;
   mail: MailBookkeeping;
   /** Finished runs, oldest first. */
@@ -47,6 +57,10 @@ export interface FinishedRun {
   outcome: "won" | "dead" | "restarted";
   turns: number;
   endedAt: string;
+  /** Absent on runs from before there was a choice of adventure. */
+  adventure?: AdventureId;
+  /** The hero as they finished, for runs that were won. */
+  hero?: DndCharacter;
 }
 
 export const STATE_FILE_NAME = "state.json.enc";
@@ -61,10 +75,25 @@ export function freshGameFile(): GameFile {
   return {
     schemaVersion: 1,
     campaignId: newCampaignId(),
-    play: awaitingCharacterState(SUNKEN_VAULT_CAMPAIGN),
+    adventure: CURRENT_ADVENTURE,
+    play: awaitingCharacterState(ADVENTURES[CURRENT_ADVENTURE]),
     mail: { processedMessageIds: [] },
     history: [],
   };
+}
+
+/** The adventure a game is in, with its story filled in from past runs: the
+ *  last hero to clear the Sunken Vault is a character in the sequel. */
+export function campaignFor(game: GameFile): DndCampaignDefinition {
+  const winner = game.history
+    .filter(
+      (run) => run.outcome === "won" && (run.adventure ?? FIRST_ADVENTURE) === FIRST_ADVENTURE,
+    )
+    .at(-1);
+  return withLegend(
+    ADVENTURES[game.adventure],
+    winner && { name: winner.characterName, class: winner.characterClass },
+  );
 }
 
 /** Append reply Message-IDs to the processed list — deduped, capped to the
@@ -85,11 +114,26 @@ export function validateGameFile(value: unknown): GameFile {
   if (!doc.play?.character || !doc.play?.gameState || !Array.isArray(doc.play?.turnLog)) {
     problems.push("play must have character, gameState and turnLog");
   }
+  const adventure = doc.adventure ?? FIRST_ADVENTURE;
+  if (!isAdventureId(adventure)) {
+    problems.push(`unknown adventure "${String(adventure)}"`);
+  } else if (
+    doc.play?.gameState &&
+    !Object.hasOwn(ADVENTURES[adventure].nodes, doc.play.gameState.currentNode)
+  ) {
+    problems.push(`no room "${doc.play.gameState.currentNode}" in ${adventure}`);
+  }
   if (!doc.mail || !Array.isArray(doc.mail.processedMessageIds)) {
     problems.push("mail.processedMessageIds must be an array");
   }
   if (problems.length > 0) throw new Error(`Invalid state: ${problems.join("; ")}.`);
-  return { ...(doc as GameFile), history: Array.isArray(doc.history) ? doc.history : [] };
+  const game = doc as GameFile;
+  return {
+    ...game,
+    adventure,
+    play: upgradePlayState(game.play),
+    history: Array.isArray(doc.history) ? doc.history : [],
+  };
 }
 
 export function encodeGameFile(game: GameFile, keyB64?: string): string {

@@ -6,6 +6,8 @@ import { heuristicParse } from "./heuristic-parse";
 import {
   expectsCharacter,
   explicitlyAsksToRestart,
+  isAMove,
+  settleTalk,
   type ParseContext,
   type ParsedReply,
   type ReplyIntent,
@@ -20,6 +22,7 @@ const ROLL_KEYS: (keyof DndPlayerRolls)[] = [
   "stealth",
   "perception",
   "heal",
+  "social",
 ];
 
 const SYSTEM = `You read email replies from the single player of a solo Dungeons & Dragons game played by email, and turn each reply into a structured action for the game engine.
@@ -28,7 +31,14 @@ Rules:
 - Use only what the player actually wrote. Never invent a dice total: a roll is null unless the player states a number for it (the engine rolls anything left null).
 - Dice totals already include modifiers: "rolled 15 to hit" means toHit = 15.
 - Bare numbers count in order for the action taken: "attack, rolled 15 and 6" means toHit = 15 and damage = 6; a single number with a sneak is the stealth total, with a search the perception total, with a potion the healing.
-- Pick at most one primary action (attack, sneak, flee, dodge); use "none" if they only search, drink a potion or walk through an exit.
+- Pick at most one primary action (attack, sneak, flee, dodge); use "none" if they only talk, search, rest, drink a potion or walk somewhere.
+- "target": the name of the enemy to go for first, if they said which; otherwise null.
+- "abilities": ids from the listed class moves, only those the player asks to use ("rage and attack" -> ["rage"]).
+- "talk": ids from the listed topics, in order, that match what the player wants to say, ask, give, buy or do with someone. Match by meaning, not wording. At most 4. Never include a topic the player didn't bring up. Persuading, threatening or bargaining with an enemy who has topics is talk, not attack.
+- "talkTo": the id of a listed person when the player talks to them about something no topic covers; otherwise null.
+- "equip": the id of listed spare gear to put on; otherwise null.
+- "rest": true when they want to rest, sleep or catch their breath.
+- "travelTo": the id of a listed explored room they want to go back to ("back to camp"); otherwise null. If they then go on through an exit from there, set "exit" too. For a neighbouring unexplored way, use "exit" alone.
 - Examining, checking, taking or picking up something in the room ("check the glint of metal", "grab the key", "look under the rubble") is a search: search = true.
 - "exit" must be one of the listed exit directions, matched to what the player means ("climb down the rope" -> "down"); otherwise null.
 - While the game is waiting for a character, read the reply as character creation: a name, a class (fighter, rogue or barbarian — map a description like "sneaky" to the closest), and any ability scores they gave. Missing pieces stay null; the dice fill them in.
@@ -71,6 +81,13 @@ const RESPONSE_SCHEMA: Schema = {
         exit: { type: Type.STRING, nullable: true },
         drinkPotion: { type: Type.BOOLEAN },
         search: { type: Type.BOOLEAN },
+        rest: { type: Type.BOOLEAN },
+        target: { type: Type.STRING, nullable: true },
+        abilities: { type: Type.ARRAY, items: { type: Type.STRING } },
+        talk: { type: Type.ARRAY, items: { type: Type.STRING } },
+        talkTo: { type: Type.STRING, nullable: true },
+        equip: { type: Type.STRING, nullable: true },
+        travelTo: { type: Type.STRING, nullable: true },
         rolls: ROLL_SCHEMA,
       },
     },
@@ -85,12 +102,23 @@ function describeContext(ctx: ParseContext): string {
       .join("\n");
     return `Game status: waiting for the player to create a character (${ctx.status}).\nClasses:\n${classes}`;
   }
+  const list = (items: string[]) => (items.length > 0 ? `\n${items.join("\n")}` : " none");
   return [
     "Game status: adventure in progress.",
     `Current room: ${ctx.roomTitle}.`,
     `Enemies here: ${ctx.monsters.length > 0 ? ctx.monsters.join(", ") : "none"}.`,
     `Exits: ${ctx.exits.length > 0 ? ctx.exits.join(", ") : "none"}.`,
     `Has a healing potion: ${ctx.hasPotion ? "yes" : "no"}.`,
+    `People here:${list(ctx.people.map((p) => `- ${p.id}: ${p.name}`))}`,
+    `Topics:${list(
+      ctx.topics.map((t) => {
+        const where = t.room && ctx.rooms.find((r) => r.id === t.room)?.title;
+        return `- ${t.key}: ${t.label} (${t.who}${where ? `, not here but at ${where}` : ""})`;
+      }),
+    )}`,
+    `Class moves ready:${list(ctx.abilities.map((a) => `- ${a.id}: ${a.name}, ${a.blurb}`))}`,
+    `Spare gear:${list(ctx.spareGear.map((g) => `- ${g.id}: ${g.name}`))}`,
+    `Explored rooms they can walk back to:${list(ctx.rooms.map((r) => `- ${r.id}: ${r.title}${r.camp ? " (a camp)" : ""}`))}`,
   ].join("\n");
 }
 
@@ -104,6 +132,16 @@ function int(value: unknown, min: number, max: number): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max
     ? value
     : null;
+}
+
+/** Strings from an array the model returned, kept only if they're on the list. */
+function listed<T extends string>(value: unknown, allowed: readonly T[]): T[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value)].filter((v): v is T => allowed.includes(v as T));
+}
+
+function oneOf(value: unknown, allowed: readonly string[]): string | null {
+  return typeof value === "string" && allowed.includes(value) ? value : null;
 }
 
 const UNCLEAR_DEFAULT = "I couldn't work out what you want to do this turn.";
@@ -187,10 +225,33 @@ export function reconcileParsed(raw: unknown, ctx: ParseContext, replyText: stri
     exit,
     drinkPotion: m.drinkPotion === true,
     search: m.search === true,
+    rest: m.rest === true,
+    target: str(m.target, 40),
+    abilities: listed(
+      m.abilities,
+      ctx.abilities.map((a) => a.id),
+    ),
+    talk: listed(
+      m.talk,
+      ctx.topics.map((t) => t.key),
+    ),
+    talkTo: oneOf(
+      m.talkTo,
+      ctx.people.map((p) => p.id),
+    ),
+    equip: oneOf(
+      m.equip,
+      ctx.spareGear.map((g) => g.id),
+    ),
+    travelTo: oneOf(
+      m.travelTo,
+      ctx.rooms.map((r) => r.id),
+    ),
     rolls,
     summary,
   };
-  if (move.action === "none" && !move.exit && !move.drinkPotion && !move.search) {
+  settleTalk(move, ctx);
+  if (!isAMove(move)) {
     return {
       intent: "unclear",
       summary,

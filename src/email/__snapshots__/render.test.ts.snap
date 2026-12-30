@@ -68,9 +68,9 @@ Inventory: Greataxe, Handaxe x2, Explorer's pack, Health Potion x1
 
 CHOOSE A CLASS
 --------------
-- Fighter: d10 HP, chain mail + shield (AC 18), Longsword. Tough and reliable.
-- Rogue: d8 HP, leather armour (AC 11 + DEX), Shortsword + bow. Expert at sneaking.
-- Barbarian: d12 HP, unarmoured (AC 10 + DEX + CON), Greataxe. Big hits, big health.
+- Fighter: d10 HP, chain mail + shield (AC 18), Longsword. Tough and reliable, and can catch a Second Wind.
+- Rogue: d8 HP, leather armour (AC 11 + DEX), Shortsword + bow. Expert at sneaking, lying and Sneak Attacks.
+- Barbarian: d12 HP, unarmoured (AC 10 + DEX + CON), Greataxe. Big hits, big health, bigger Rage.
 
 Reply with a name and a class, for example “Brakka, barbarian”. If you rolled your own ability scores (STR, DEX, CON, INT, WIS, CHA), include them; anything you leave out I'll roll for you (4d6, drop the lowest). Can't decide? Reply “surprise me”.
 I'll read your reply at 07:00 (America/Toronto) and your adventure begins.
@@ -91,12 +91,62 @@ This is a solo Dungeons & Dragons adventure played over email, one turn a day. E
 
 CHOOSE A CLASS
 --------------
-- Fighter: d10 HP, chain mail + shield (AC 18), Longsword. Tough and reliable.
-- Rogue: d8 HP, leather armour (AC 11 + DEX), Shortsword + bow. Expert at sneaking.
-- Barbarian: d12 HP, unarmoured (AC 10 + DEX + CON), Greataxe. Big hits, big health.
+- Fighter: d10 HP, chain mail + shield (AC 18), Longsword. Tough and reliable, and can catch a Second Wind.
+- Rogue: d8 HP, leather armour (AC 11 + DEX), Shortsword + bow. Expert at sneaking, lying and Sneak Attacks.
+- Barbarian: d12 HP, unarmoured (AC 10 + DEX + CON), Greataxe. Big hits, big health, bigger Rage.
 
 Reply with a name and a class, for example “Brakka, barbarian”. If you rolled your own ability scores (STR, DEX, CON, INT, WIS, CHA), include them; anything you leave out I'll roll for you (4d6, drop the lowest). Can't decide? Reply “surprise me”.
 I'll read your reply at 07:00 (America/Toronto) and your adventure begins.
+
+Daily Dungeon: solo D&D by email, forked from Daily Scribe.
+"
+`;
+
+exports[`renderEmail — The Roots Below > shows who's in the room, what you could say, and what the hero can do 1`] = `
+"##- Reply above this line -##
+
+DAILY DUNGEON · Turn 2 · Sunday, October 11, 2026
+Lantern Camp
+
+WHAT HAPPENED
+-------------
+- You go south to Lantern Camp.
+
+WHERE YOU ARE: LANTERN CAMP
+---------------------------
+Someone has hung a dozen lanterns from the roots and made a camp of the dry ground between them: bedrolls, a kettle, a handcart with too many drawers. Nothing that lives down here seems to like the light.
+
+People:
+- Wick, an old halfling pedlar, sits on the cart's tailboard mending a lantern. You could: ask about Maren; ask what is wrong with the tree; buy a healing potion (20 gold); buy a Rootsilk Lining for your armour, +1 AC (45 gold).
+
+Nothing here means you harm.
+Exits: north (The Root Stair), south, east. This is a camp: a full rest here restores everything.
+
+Map (north is up, [@] = you, [?] = not yet explored):
+[ ]
+ |
+[@]---[?]
+ |
+[?]
+
+YOUR HERO: VEX THE ROGUE (LEVEL 1)
+----------------------------------
+HP 10/10 · AC 12 · to hit +3 · damage 1d6+1 (Shortsword) · stealth +3 · perception +0 · initiative +1
+Progress: 0 / 60 XP · 0 gold
+Moves: Sneak Attack (+1d6 once a round, always on)
+Short rests left: 2
+Inventory: Shortsword, Shortbow, Leather armor, Thieves' tools, Health Potion x1
+
+YOUR MOVE
+---------
+Reply to this email with what you do, in your own words. For example:
+- Ask about Maren.
+- Search the room.
+- Go east.
+
+You can do several things in one reply: talk, search, rest, then move on, or walk back to any explored room by name. An attack plays up to 3 rounds and pauses if you're badly hurt; your own dice count for the first swing.
+Rolling your own dice? Roll, add your bonus, and put each total next to what it's for. You could write: “Search the room. 14 perception.” Your rolls: to hit d20+3 · damage 1d6+1 · stealth d20+3 · perception d20+0 · initiative d20+1 · potion 2d4+2 · persuasion d20+0 · intimidation d20+3 · deception d20+2. Leave any out and I'll roll it for you. Monsters always roll their own attacks, and the next email lists every roll and whose it was.
+I play your latest reply at 07:00 (America/Toronto) each day, so you can change your mind until then. Reply "restart" to begin again with a new hero.
 
 Daily Dungeon: solo D&D by email, forked from Daily Scribe.
 "

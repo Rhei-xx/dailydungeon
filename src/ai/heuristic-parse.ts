@@ -1,8 +1,16 @@
 import { ABILITIES, CLASS_IDS } from "../engine/rules";
-import type { DndAbility, DndAction, DndPlayerRolls, DndTurnInput } from "../engine/types";
+import type {
+  DndAbility,
+  DndAbilityId,
+  DndAction,
+  DndPlayerRolls,
+  DndTurnInput,
+} from "../engine/types";
 import {
   expectsCharacter,
   explicitlyAsksToRestart,
+  isAMove,
+  settleTalk,
   type ParseContext,
   type ParsedReply,
 } from "./reply-types";
@@ -29,6 +37,7 @@ const ROLL_WORDS: [keyof DndPlayerRolls, string][] = [
   ["perception", "perception"],
   ["initiative", "initiative|init"],
   ["heal", "heal(?:ing)?"],
+  ["social", "persuasion|intimidation|deception|charisma"],
 ];
 
 const ABILITY_WORDS: Record<DndAbility, string> = {
@@ -44,6 +53,34 @@ const ABILITY_WORDS: Record<DndAbility, string> = {
  *  "grab the key") is what the engine calls searching it. */
 const SEARCH_RE =
   /\b(search|look around|look at|loot|inspect|investigate|examine|check|grab|pick up|pocket|rummage|dig|take(?!\s+cover))\b/i;
+
+const PLAIN_SEARCH_RE = /\b(search|look around|loot|rummage)\b/i;
+const REST_RE = /\b(rest|sleep|nap|breather|catch my breath)\b/i;
+const TRAVEL_RE = /\b(back|return|go to|head to|walk to|travel|visit)\b/i;
+const EQUIP_RE = /\b(equip|wear|wield|put on|switch to|swap)\b/i;
+const TALK_RE = /\b(talk|speak|chat|ask|tell|greet|say|buy)\b/i;
+
+const ABILITY_RE: [DndAbilityId, RegExp][] = [
+  ["second_wind", /\bsecond wind\b/i],
+  ["action_surge", /\b(action )?surge\b/i],
+  ["vanish", /\bvanish\b/i],
+  ["rage", /\brag(e|ing)\b/i],
+  ["reckless", /\breckless(ly)?\b/i],
+];
+
+/** An explored room named in the text: its title, a telling word of it, or "camp". */
+function findRoom(text: string, ctx: ParseContext): string | null {
+  const lower = text.toLowerCase();
+  const byTitle = ctx.rooms.find((r) => lower.includes(r.title.toLowerCase().replace(/^the /, "")));
+  const byWord = ctx.rooms.find((r) =>
+    r.title
+      .toLowerCase()
+      .split(/[^a-z']+/)
+      .some((w) => w.length >= 5 && new RegExp(`\\b${w}\\b`).test(lower)),
+  );
+  const camp = /\bcamp\b/i.test(text) ? ctx.rooms.find((r) => r.camp) : undefined;
+  return (byTitle ?? byWord ?? camp)?.id ?? null;
+}
 
 /** Words that introduce the player's own dice: numbers after one of these,
  *  without a label of their own, count in order for the action they took. */
@@ -98,10 +135,45 @@ export function heuristicParse(text: string, ctx: ParseContext): ParsedReply {
     return { intent: "restart", summary: "Start over with a new character.", source: "heuristic" };
   }
 
-  const action = ACTION_WORDS.find(([, re]) => re.test(text))?.[0] ?? "none";
+  let action = ACTION_WORDS.find(([, re]) => re.test(text))?.[0] ?? "none";
+  const matches = (re: string) => new RegExp(re, "i").test(text);
+  // Talking wins over fighting words when there's nobody to fight ("persuade
+  // Skiv to fight with me"), and loses to them when there is.
+  let topics =
+    action === "none" || ctx.monsters.length === 0
+      ? ctx.topics.filter((t) => matches(t.keywords))
+      : [];
+  // Something said to a person who isn't here needs their name (or "buy").
+  topics = topics.filter(
+    (t) => !t.room || matches(t.who.split(" ").at(-1)!) || /\bbuy\b/i.test(text),
+  );
+  const here = topics.filter((t) => !t.room);
+  if (here.length > 0) topics = here;
+  if (topics.length > 0) action = "none";
+  const talk = topics.slice(0, 2).map((t) => t.key);
+  const talkTo =
+    talk.length === 0 && TALK_RE.test(text)
+      ? (ctx.people.find((p) => matches(p.aka))?.id ?? null)
+      : null;
+  const rest = REST_RE.test(text);
+  const abilities = ABILITY_RE.filter(
+    ([id, re]) => re.test(text) && ctx.abilities.some((a) => a.id === id),
+  ).map(([id]) => id);
+  const equip = EQUIP_RE.test(text)
+    ? (ctx.spareGear.find((g) =>
+        g.name
+          .toLowerCase()
+          .split(/[^a-z']+/)
+          .some((w) => w.length >= 4 && matches(`\\b${w}\\b`)),
+      )?.id ?? null)
+    : null;
+  const travelTo = TRAVEL_RE.test(text) || rest ? findRoom(text, ctx) : null;
+  const target = ctx.monsters.find((m) => matches(`\\b${m}\\b`)) ?? null;
   const exit = ctx.exits.find((dir) => new RegExp(`\\b${dir}\\b`, "i").test(text)) ?? null;
-  const drinkPotion = /\b(potion|drink|quaff)\b/i.test(text);
-  const search = SEARCH_RE.test(text);
+  const drinkPotion = (topics.length > 0 ? /\b(drink|quaff)\b/i : /\b(potion|drink|quaff)\b/i).test(
+    text,
+  );
+  const search = (topics.length > 0 || talkTo || equip ? PLAIN_SEARCH_RE : SEARCH_RE).test(text);
 
   const rolls: DndPlayerRolls = {};
   let unlabeled = text;
@@ -123,6 +195,7 @@ export function heuristicParse(text: string, ctx: ParseContext): ParsedReply {
   if (rolledAt >= 0) {
     const order = [
       ...BARE_ROLL_ORDER[action],
+      ...(talk.length > 0 ? (["social"] as const) : []),
       ...(search ? (["perception"] as const) : []),
       ...(drinkPotion ? (["heal"] as const) : []),
     ].filter((key) => rolls[key] == null);
@@ -134,7 +207,22 @@ export function heuristicParse(text: string, ctx: ParseContext): ParsedReply {
     });
   }
 
-  if (action === "none" && !exit && !drinkPotion && !search) {
+  const move: DndTurnInput = {
+    action,
+    exit,
+    drinkPotion,
+    search,
+    rolls,
+    ...(target && action === "attack" ? { target } : {}),
+    ...(abilities.length > 0 ? { abilities } : {}),
+    ...(talk.length > 0 ? { talk } : {}),
+    ...(talkTo ? { talkTo } : {}),
+    ...(equip ? { equip } : {}),
+    ...(rest ? { rest } : {}),
+    ...(travelTo ? { travelTo } : {}),
+  };
+  settleTalk(move, ctx);
+  if (!isAMove(move)) {
     return {
       intent: "unclear",
       summary: "",
@@ -144,12 +232,19 @@ export function heuristicParse(text: string, ctx: ParseContext): ParsedReply {
     };
   }
 
-  const move: DndTurnInput = { action, exit, drinkPotion, search, rolls };
   const bits: string[] = [];
+  if (equip) bits.push(`put on the ${ctx.spareGear.find((g) => g.id === equip)?.name}`);
+  for (const key of move.talk ?? []) bits.push(ctx.topics.find((t) => t.key === key)!.label);
+  if (talkTo) bits.push(`talk to ${ctx.people.find((p) => p.id === talkTo)?.name}`);
+  for (const id of abilities) bits.push(`use ${ctx.abilities.find((a) => a.id === id)?.name}`);
   if (action !== "none") bits.push(action);
   if (drinkPotion) bits.push("drink a potion");
   if (search) bits.push("search the room");
+  if (move.travelTo) {
+    bits.push(`go back to ${ctx.rooms.find((r) => r.id === move.travelTo)?.title}`);
+  }
   if (exit) bits.push(`go ${exit}`);
+  if (rest) bits.push("rest");
   move.summary = `${bits.join(", ")}.`.replace(/^./, (c) => c.toUpperCase());
   return { intent: "move", move, summary: move.summary, source: "heuristic" };
 }

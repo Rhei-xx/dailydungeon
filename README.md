@@ -8,7 +8,10 @@ _"sneak past and go east, stealth 14"_, _"drink a potion and search the room"_. 
 morning's email plays your reply and tells you how it went.
 
 - **The engine decides everything.** A small, deterministic 5e-lite engine (three martial
-  classes, the six-room _Sunken Vault_ campaign) resolves every attack, check and step.
+  classes with levels, gear and class moves) resolves every attack, check and step.
+- **A story that remembers.** _The Roots Below_ is three chapters and 37 rooms, about four
+  months at a turn a day. Bargain with goblins, talk people round, and see it matter later.
+  It follows _The Sunken Vault_, and whoever cleared that turns up in it.
 - **Roll your own dice, or don't.** Put your totals in your reply and they're used as given.
   Leave them out and the engine rolls for you. Monsters always roll their own, and every
   roll is listed in the email.
@@ -43,7 +46,8 @@ flowchart LR
   "your adventure awaits" reminder, then silence until you reply.
 - **Unclear replies:** if your reply can't be read as a move, nothing happens in the game.
   The next email says what wasn't understood.
-- **Endings:** death and victory are recorded, and the next reply rolls up a new hero.
+- **Losing a fight:** you wake at the last camp, poorer. It costs days, not the campaign.
+- **Endings:** a finished adventure is recorded, and the next reply rolls up a new hero.
   Reply **restart** at any time to retire your hero and start over.
 
 ## Setup
@@ -58,6 +62,7 @@ workflow once.
 pnpm install
 pnpm test            # unit tests
 pnpm typecheck
+pnpm balance         # play the whole adventure many times and report how hard it is
 pnpm preview --offline --reply "Brakka, barbarian"   # play locally, writes out/*.html
 pnpm tick --dry-run --force                          # read the real inbox, print the email, change nothing
 pnpm state show                                      # decrypt and print the saved game

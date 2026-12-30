@@ -2,7 +2,7 @@ import { narrate, type NarrationInput } from "./ai/narrate";
 import { parseReply } from "./ai/parse-reply";
 import { buildParseContext, type ParsedReply } from "./ai/reply-types";
 import type { TextModel } from "./ai/gemini";
-import { SUNKEN_VAULT_CAMPAIGN } from "./engine/campaign";
+import { CURRENT_ADVENTURE } from "./engine/adventures";
 import { seededDice } from "./engine/dice";
 import { applyCharacterSheet, applyTurn, awaitingCharacterState, roomScene } from "./engine/engine";
 import type { DndCampaignDefinition, DndEngineResult } from "./engine/types";
@@ -10,6 +10,7 @@ import { renderEmail, type EmailKind, type EmailView } from "./email/render";
 import { messageIdFor, type IncomingReply, type Mailbox } from "./mail/mailbox";
 import { extractReplyText } from "./mail/reply-text";
 import {
+  campaignFor,
   freshGameFile,
   newCampaignId,
   withProcessed,
@@ -55,6 +56,7 @@ export interface TickDeps {
   now: Date;
   timeZone: string;
   deliveryTime: string;
+  /** Overrides the saved game's adventure, for tests. */
   campaign?: DndCampaignDefinition;
   log?: (message: string) => void;
 }
@@ -91,6 +93,8 @@ function finishedRun(game: GameFile, outcome: FinishedRun["outcome"], now: Date)
     outcome,
     turns: game.play.gameState.turnCount,
     endedAt: now.toISOString(),
+    adventure: game.adventure,
+    ...(outcome === "won" ? { hero: game.play.character } : {}),
   };
 }
 
@@ -110,6 +114,7 @@ function narrationInput(
     toRoomDescription: roomScene(to, result.state.gameState, result.state.gameState.currentNode),
     move,
     events: result.events,
+    scenes: [...(result.chapter ? [result.chapter.intro] : []), ...result.scenes],
     outcome,
   };
 }
@@ -156,9 +161,10 @@ async function applyReply(
         ? finishedRun(game, "restarted", deps.now)
         : undefined;
     const next: GameFile = {
-      ...game,
+      ...(deps.campaign
+        ? { ...game, play: awaitingCharacterState(campaign) }
+        : moveToNewAdventure(game)),
       campaignId: newCampaignId(),
-      play: awaitingCharacterState(campaign),
       history: retired ? [...game.history, retired] : game.history,
     };
     return { game: next, view: { kind: "welcome", play: next.play, finishedRun: retired } };
@@ -185,6 +191,8 @@ async function applyReply(
         readAs,
         backupReader,
         narration: storyText(story),
+        scenes: result.scenes,
+        chapter: result.chapter,
         events: result.events,
         rolls: result.rolls,
       },
@@ -214,11 +222,23 @@ async function applyReply(
       backupReader,
       yourRolls,
       narration: storyText(story),
+      scenes: result.scenes,
+      chapter: result.chapter,
       events: result.events,
       rolls: result.rolls,
       finishedRun: run,
     },
   };
+}
+
+/**
+ * A finished adventure with a newer one waiting: set the next hero's stage.
+ * The game keeps its campaignId until that hero is made, so a retried run
+ * produces the same email.
+ */
+function moveToNewAdventure(game: GameFile): GameFile {
+  const next: GameFile = { ...game, adventure: CURRENT_ADVENTURE };
+  return { ...next, play: awaitingCharacterState(campaignFor(next)) };
 }
 
 /**
@@ -229,9 +249,14 @@ async function applyReply(
  * seeded dice and stable Message-ID make that retry an exact replay.
  */
 export async function tick(deps: TickDeps, opts: TickOptions = {}): Promise<TickResult> {
-  const campaign = deps.campaign ?? SUNKEN_VAULT_CAMPAIGN;
   const log = deps.log ?? (() => {});
-  const game = (await deps.store.load()) ?? freshGameFile();
+  const saved = (await deps.store.load()) ?? freshGameFile();
+  const newAdventure =
+    !deps.campaign &&
+    saved.adventure !== CURRENT_ADVENTURE &&
+    saved.play.gameState.status !== "active";
+  const game = newAdventure ? moveToNewAdventure(saved) : saved;
+  const campaign = deps.campaign ?? campaignFor(game);
   const { isoDate } = localParts(deps.now, deps.timeZone);
 
   if (
@@ -275,6 +300,17 @@ export async function tick(deps: TickDeps, opts: TickOptions = {}): Promise<Tick
         `Parsed (${parsed.source}${parsed.fallbackReason ? `, ${parsed.fallbackReason}` : ""}) as ${parsed.intent}: ${parsed.summary || parsed.clarification || ""}`,
       );
       outcome = await applyReply(game, latest, parsed, deps, campaign);
+    } else if (newAdventure) {
+      log("There's a new adventure: sending the invitation.");
+      outcome = {
+        game,
+        view: {
+          kind: "welcome",
+          play: game.play,
+          newAdventure: true,
+          finishedRun: game.history.at(-1),
+        },
+      };
     } else {
       const quietDays = (deps.now.getTime() - new Date(game.mail.lastSentAt).getTime()) / DAY_MS;
       const turn = game.play.gameState.turnCount;
@@ -296,7 +332,8 @@ export async function tick(deps: TickDeps, opts: TickOptions = {}): Promise<Tick
   const kind = outcome.view.kind;
   const rendered = renderEmail({
     ...outcome.view,
-    campaign,
+    // A restart may have moved the game on to the newer adventure.
+    campaign: deps.campaign ?? (kind === "victory" ? campaign : campaignFor(outcome.game)),
     date: deps.now,
     timeZone: deps.timeZone,
     deliveryTime: deps.deliveryTime,

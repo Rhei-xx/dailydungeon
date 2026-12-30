@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { ADVENTURES } from "./engine/adventures";
+import { playthrough } from "./engine/autoplay";
 import { SUNKEN_VAULT_CAMPAIGN } from "./engine/campaign";
 import { scriptedDice } from "./engine/dice";
 import { applyCharacterSheet, applyTurn } from "./engine/engine";
 import { memoryMailbox, type MemoryMailbox } from "./mail/memory-mailbox";
-import { freshGameFile, type GameFile, type StateStore } from "./store/state-file";
+import {
+  freshGameFile,
+  validateGameFile,
+  type GameFile,
+  type StateStore,
+} from "./store/state-file";
 import { AiUnavailableError, type TextModel } from "./ai/gemini";
 import { canWaitForAi, tick, type TickDeps } from "./tick";
 
@@ -48,6 +55,7 @@ function memoryStore(initial: GameFile | null = null) {
 function activeGame(): GameFile {
   const game = freshGameFile();
   game.campaignId = "c0ffee000001";
+  game.adventure = "sunken_vault";
   const hero = applyCharacterSheet(
     SUNKEN_VAULT_CAMPAIGN,
     { name: "Brakka", class: "barbarian", scores: STATS },
@@ -107,17 +115,17 @@ describe("tick — playing replies", () => {
     mailbox.receive("Brakka, barbarian. STR 16 DEX 12 CON 14 INT 8 WIS 10 CHA 10", day(1, "15:00"));
     const hero = await tick(deps(store, mailbox, day(2)));
     expect(hero).toMatchObject({ kind: "hero", repliesRead: 1, parsedBy: "heuristic" });
-    expect(hero.subject).toBe("Daily Dungeon · Brakka the Barbarian enters The Sunken Vault");
+    expect(hero.subject).toBe("Daily Dungeon · Brakka the Barbarian enters The Roots Below");
     expect(store.game?.play.gameState.status).toBe("active");
     expect(store.game?.play.character.scores.strength).toBe(16);
     expect(store.game?.mail.processedMessageIds).toEqual(["<reply-1@player.example>"]);
     expect(mailbox.seen.has(1)).toBe(true);
 
-    mailbox.receive("Climb down the rope", day(2, "18:00"));
+    mailbox.receive("Follow the lamplight south", day(2, "18:00"));
     const turn = await tick(deps(store, mailbox, day(3)));
-    expect(turn.subject).toBe("Daily Dungeon · Turn 2 — The Tower Entry");
-    expect(store.game?.play.gameState.currentNode).toBe("tower_entry");
-    expect(turn.email?.text).toContain("Your move, as I read it: Go down.");
+    expect(turn.subject).toBe("Daily Dungeon · Turn 2 — Lantern Camp");
+    expect(store.game?.play.gameState.currentNode).toBe("lantern_camp");
+    expect(turn.email?.text).toContain("Your move, as I read it: Go south.");
   });
 
   it("plays only the latest reply, marking the earlier one superseded", async () => {
@@ -305,5 +313,93 @@ describe("tick — dry run", () => {
     expect(mailbox.sent).toHaveLength(0);
     expect(mailbox.seen.size).toBe(0);
     expect(store.saves).toBe(0);
+  });
+});
+
+/** The save as the live game left it: the Vault won, written before adventures,
+ *  levels or story flags existed. */
+function wonVault(): GameFile {
+  const game = JSON.parse(JSON.stringify(activeGame()));
+  game.play.gameState.status = "won";
+  game.play.gameState.currentNode = "twisted_grove";
+  game.play.gameState.turnCount = 27;
+  game.mail.remindedForTurn = 27;
+  game.history = [
+    {
+      campaignId: game.campaignId,
+      characterName: "Isolde",
+      characterClass: "Fighter",
+      outcome: "won",
+      turns: 27,
+      endedAt: day(1).toISOString(),
+    },
+  ];
+  delete game.adventure;
+  for (const k of ["xp", "gold", "gear", "equipped", "abilitiesUsed", "shortRests"])
+    delete game.play.character[k];
+  for (const k of ["flags", "settledTopics", "camp", "setbacks"]) delete game.play.gameState[k];
+  return validateGameFile(game);
+}
+
+describe("tick — a new adventure after the Vault", () => {
+  it("invites the player once, with their own winner in the story, then starts the new hero", async () => {
+    const store = memoryStore(wonVault());
+    const mailbox = memoryMailbox();
+
+    const invite = await tick(deps(store, mailbox, day(5)));
+    expect(invite).toMatchObject({ status: "sent", kind: "welcome", saved: true });
+    expect(invite.subject).toBe("Daily Dungeon · A new adventure: The Roots Below");
+    expect(invite.email?.text).toContain("Isolde the Fighter won the day after 27 turns.");
+    expect(invite.email?.text).toContain("Isolde the Fighter saw to that");
+    expect(store.game).toMatchObject({ adventure: "roots_below" });
+    expect(store.game?.history).toHaveLength(1);
+    expect((await tick(deps(store, mailbox, day(6)))).status).toBe("quiet");
+
+    mailbox.receive("Vex, rogue", day(6, "14:00"));
+    const hero = await tick(deps(store, mailbox, day(7)));
+    expect(hero.subject).toBe("Daily Dungeon · Vex the Rogue enters The Roots Below");
+    expect(hero.email?.text).toContain("CHAPTER ONE: THE UNDERGROVE");
+    expect(hero.email?.text).toContain("Isolde's initials");
+  });
+
+  it("goes straight to the new hero if they reply before the invitation", async () => {
+    const store = memoryStore(wonVault());
+    const mailbox = memoryMailbox();
+    mailbox.receive("Vex, rogue", day(4, "14:00"));
+    expect((await tick(deps(store, mailbox, day(5)))).kind).toBe("hero");
+    expect(store.game?.play.gameState.currentNode).toBe("root_stair");
+  });
+
+  it("sends the same invitation again if the first run's save was lost", async () => {
+    const [a, b] = await Promise.all(
+      [1, 2].map(() => tick(deps(memoryStore(wonVault()), memoryMailbox(), day(5)))),
+    );
+    expect(a.email?.messageId).toBe(b.email?.messageId);
+  });
+
+  it("leaves a game still going in the Vault alone", async () => {
+    const store = memoryStore(activeGame());
+    expect((await tick(deps(store, memoryMailbox(), day(2)))).status).toBe("quiet");
+    expect(store.game?.adventure).toBe("sunken_vault");
+  });
+
+  it("finishes with the ending, keeping the hero in the hall of fame", async () => {
+    const game = wonVault();
+    const { final } = playthrough(ADVENTURES.roots_below, "rogue", "thorough", "tick");
+    final.gameState.status = "active";
+    final.gameState.flags = final.gameState.flags.filter((f) => !f.startsWith("ending_"));
+    final.gameState.settledTopics = [];
+    const store = memoryStore({ ...game, adventure: "roots_below", play: final });
+    const mailbox = memoryMailbox();
+    mailbox.receive("Plant the seed in the sun", day(1, "14:00"));
+    const end = await tick(deps(store, mailbox, day(2)));
+    expect(end.kind).toBe("victory");
+    expect(end.email?.text).toContain("THE SEED GOES UP INTO THE LIGHT");
+    expect(end.email?.text).toContain("Isolde walks out under their own power");
+    expect(store.game?.history.at(-1)).toMatchObject({
+      adventure: "roots_below",
+      outcome: "won",
+      hero: { level: 8 },
+    });
   });
 });

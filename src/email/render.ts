@@ -1,16 +1,29 @@
 import {
+  endingReached,
   exitDirections,
+  isPresent,
   livingMonsters,
+  lockOn,
   monsterInitiative,
   monsterPassivePerception,
+  openTopics,
+  peopleHere,
   roomScene,
 } from "../engine/engine";
 import { formatModifier } from "../engine/dice";
-import { CLASS_IDS, CLASS_SUMMARIES, characterBonuses } from "../engine/rules";
+import {
+  CLASS_IDS,
+  CLASS_SUMMARIES,
+  characterBonuses,
+  combatTraits,
+  describeGear,
+  heroAbilities,
+  nextLevelXp,
+} from "../engine/rules";
 import type {
   DndCampaignDefinition,
   DndCampaignNode,
-  DndCharacter,
+  DndChapter,
   DndPlayState,
   DndPlayerRolls,
   DndRollRecord,
@@ -46,6 +59,12 @@ export interface EmailView {
   rolls?: DndRollRecord[];
   /** Why a reply couldn't be played (kind "unclear"). */
   clarification?: string;
+  /** Written passages from this turn, shown word for word after the narration. */
+  scenes?: string[];
+  /** The chapter this turn opened. */
+  chapter?: DndChapter;
+  /** A welcome that announces a new adventure after a finished one. */
+  newAdventure?: boolean;
   /** The run that just ended — summarised on end-of-run and restart emails. */
   finishedRun?: FinishedRun;
 }
@@ -81,7 +100,9 @@ export function subjectFor(view: EmailView): string {
   const next = view.play.gameState.turnCount + 1;
   switch (view.kind) {
     case "welcome":
-      return "Daily Dungeon · Create your hero";
+      return view.newAdventure
+        ? `Daily Dungeon · A new adventure: ${shortCampaignName(view.campaign)}`
+        : "Daily Dungeon · Create your hero";
     case "hero":
       return `Daily Dungeon · ${ch.name} the ${ch.class} enters ${shortCampaignName(view.campaign)}`;
     case "turn":
@@ -103,7 +124,7 @@ function headingFor(view: EmailView): string {
   const ch = view.play.character;
   switch (view.kind) {
     case "welcome":
-      return "Create your hero";
+      return view.newAdventure ? shortCampaignName(view.campaign) : "Create your hero";
     case "hero":
       return `${ch.name} the ${ch.class}`;
     case "turn":
@@ -145,6 +166,7 @@ const ROLL_NAMES: [keyof DndPlayerRolls, string][] = [
   ["stealth", "stealth"],
   ["perception", "perception"],
   ["heal", "healing"],
+  ["social", "persuasion"],
 ];
 
 /** "15 to hit, 6 damage" — the player's own totals, as used this turn. */
@@ -191,12 +213,49 @@ function narrationPart(narration: string): Part {
   };
 }
 
+function scenesPart(scenes: string[]): Part {
+  return {
+    html: row(paragraphs(scenes.join("\n\n"), `${BODY}font-size:16px;`)),
+    text: scenes.join("\n\n"),
+  };
+}
+
+function chapterPart(chapter: DndChapter): Part {
+  return {
+    html: row(
+      `<h2 style="${H2}color:${COLORS.accent};text-align:center;">${esc(chapter.title)}</h2>` +
+        paragraphs(chapter.intro, `${BODY}font-size:16px;`),
+      `background:${COLORS.panel};`,
+    ),
+    text: `${textHeading(chapter.title)}\n${chapter.intro}`,
+  };
+}
+
+/** Fights of several rounds list one line per swing, with its damage folded
+ *  in, so three rounds still fit on a phone screen. */
+function foldRounds(rolls: DndRollRecord[]): DndRollRecord[] {
+  const out: DndRollRecord[] = [];
+  for (const r of rolls) {
+    const swing = out.at(-1);
+    const isDamage = /damage to|Sneak Attack/.test(r.label);
+    if (r.round && isDamage && swing?.round === r.round) {
+      const what = r.label === "Your Sneak Attack" ? "sneak attack" : "damage";
+      const how = r.by === "you" ? "your own roll" : `${r.expr} [${(r.dice ?? []).join(", ")}]`;
+      swing.outcome = `${swing.outcome}, ${r.total} ${what} (${how}${r.outcome ? `, ${r.outcome}` : ""})`;
+      continue;
+    }
+    out.push(r.round ? { ...r, label: `Round ${r.round}: ${r.label}` } : r);
+  }
+  return out;
+}
+
 function rollCell(r: DndRollRecord): string {
   if (r.by === "you") return "your own roll";
   return `${r.expr ?? ""}${r.dice && r.dice.length > 0 ? ` [${r.dice.join(", ")}]` : ""}`;
 }
 
-function dicePart(rolls: DndRollRecord[], events: string[]): Part {
+function dicePart(allRolls: DndRollRecord[], events: string[]): Part {
+  const rolls = foldRounds(allRolls);
   // Two columns that can wrap, so the table never forces the card wider
   // than a phone screen: what was rolled (and how) | the result.
   const rowsHtml = rolls
@@ -240,8 +299,10 @@ function exitLabel(
   campaign: DndCampaignDefinition,
   node: DndCampaignNode,
   direction: string,
-  discovered: string[],
+  gs: DndPlayState["gameState"],
 ): string {
+  if (lockOn(node, direction, gs)) return `${direction} (shut for now)`;
+  const discovered = gs.discoveredNodes;
   const entry = Object.entries(node.exits).find(([k]) => k.toLowerCase() === direction);
   const dest = entry?.[1];
   return dest && discovered.includes(dest) && campaign.nodes[dest]
@@ -249,15 +310,44 @@ function exitLabel(
     : direction;
 }
 
+/** Who's in the room, and what there is to say to each of them. */
+function peopleHerePart(view: EmailView): Part | null {
+  const gs = view.play.gameState;
+  const node = view.campaign.nodes[gs.currentNode];
+  const topics = openTopics(node, gs, view.play.character);
+  // Someone who's also an enemy is only worth listing if they'll talk.
+  const people = peopleHere(node, gs).filter(
+    (n) => livingMonsters(node, gs).length === 0 || topics.some((t) => t.npc.id === n.id),
+  );
+  if (people.length === 0) return null;
+  const could = (id: string) => {
+    const labels = topics.filter((t) => t.npc.id === id).map((t) => t.topic.label);
+    return labels.length > 0 ? `You could: ${labels.join("; ")}.` : "";
+  };
+  return {
+    html: people
+      .map(
+        (n) =>
+          `<p style="${BODY}margin-bottom:2px;">${esc(n.look)}</p>` +
+          (could(n.id) ? `<p style="${SMALL}">${esc(could(n.id))}</p>` : ""),
+      )
+      .join(""),
+    text: people.map((n) => [`- ${n.look}`, could(n.id)].filter(Boolean).join(" ")).join("\n"),
+  };
+}
+
 function roomPart(view: EmailView): Part {
   const { campaign, play } = view;
   const gs = play.gameState;
   const node = campaign.nodes[gs.currentNode];
-  const living = livingMonsters(node, gs.monsterHp);
-  const exits = exitDirections(node).map((d) => exitLabel(campaign, node, d, gs.discoveredNodes));
+  const living = livingMonsters(node, gs);
+  const exits = exitDirections(node).map((d) => exitLabel(campaign, node, d, gs));
+  const chapter = campaign.chapters?.find((c) => c.id === node.chapter);
+  const allClear = node.safe ? "Nothing here means you harm." : "The room is clear.";
+  const where = chapter ? `Where you are · ${chapter.title}` : "Where you are";
 
   const monsterLine = (m: (typeof living)[number]) =>
-    `${m.name} — HP ${gs.monsterHp[m.id] ?? m.hp}/${m.hp} · AC ${m.ac} · attack ${formatModifier(m.toHit)}, ${m.damage} · initiative ${monsterInitiative(m)} · spots sneaking on ${monsterPassivePerception(m)}+`;
+    `${m.name} — HP ${gs.monsterHp[m.id] ?? m.hp}/${m.hp} · AC ${m.ac} · ${m.attacks ? `${m.attacks} attacks` : "attack"} ${formatModifier(m.toHit)}, ${m.damage} · initiative ${monsterInitiative(m)} · spots sneaking on ${monsterPassivePerception(m)}+`;
 
   const enemiesHtml =
     living.length > 0
@@ -265,18 +355,22 @@ function roomPart(view: EmailView): Part {
         living
           .map((m) => `<p style="${SMALL}color:${COLORS.ink};">${esc(monsterLine(m))}</p>`)
           .join("")
-      : `<p style="${SMALL}">The room is clear.</p>`;
+      : `<p style="${SMALL}">${allClear}</p>`;
   const scene = roomScene(node, gs, gs.currentNode);
   const searched = gs.searchedNodes.includes(gs.currentNode)
     ? " You've already searched here."
     : "";
 
+  const people = peopleHerePart(view);
+  const camp = node.safe ? " This is a camp: a full rest here restores everything." : "";
+
   const html =
-    `<div style="${LABEL}margin-bottom:4px;">Where you are</div>` +
+    `<div style="${LABEL}margin-bottom:4px;">${esc(where)}</div>` +
     `<h2 style="${H2}">${esc(node.title)}</h2>` +
     paragraphs(scene, BODY) +
+    (people ? `<div style="${LABEL}margin:8px 0 4px;">People</div>${people.html}` : "") +
     enemiesHtml +
-    `<p style="${SMALL}"><b style="color:${COLORS.ink};">Exits:</b> ${esc(exits.length > 0 ? exits.join(" · ") : "none")}${esc(searched)}</p>` +
+    `<p style="${SMALL}"><b style="color:${COLORS.ink};">Exits:</b> ${esc(exits.length > 0 ? exits.join(" · ") : "none")}${esc(searched)}${esc(camp)}</p>` +
     `<div style="${LABEL}margin:12px 0 6px;">Map · north is up</div>` +
     renderMapHtml(campaign, gs) +
     `<p style="${SMALL}margin-top:6px;"><span style="color:${COLORS.accent};">■</span> you are here · <span style="color:${COLORS.mapRoom};">■</span> explored · <span style="color:${COLORS.mapRoom};">□</span> not yet explored</p>`;
@@ -285,10 +379,11 @@ function roomPart(view: EmailView): Part {
     textHeading(`Where you are: ${node.title}`),
     scene,
     "",
+    ...(people ? ["People:", people.text, ""] : []),
     living.length > 0
       ? ["Enemies:", ...living.map((m) => `- ${monsterLine(m)}`)].join("\n")
-      : "The room is clear.",
-    `Exits: ${exits.length > 0 ? exits.join(", ") : "none"}.${searched}`,
+      : allClear,
+    `Exits: ${exits.length > 0 ? exits.join(", ") : "none"}.${searched}${camp}`,
     "",
     "Map (north is up, [@] = you, [?] = not yet explored):",
     renderMapText(campaign, gs),
@@ -296,7 +391,8 @@ function roomPart(view: EmailView): Part {
   return { html: row(html), text };
 }
 
-function characterPart(ch: DndCharacter): Part {
+function characterPart(view: EmailView): Part {
+  const ch = view.play.character;
   const b = characterBonuses(ch);
   const hpPct = Math.max(0, Math.min(100, Math.round((ch.currentHp / ch.maxHp) * 100)));
   const hpColor = hpPct > 50 ? COLORS.good : COLORS.accent;
@@ -308,6 +404,28 @@ function characterPart(ch: DndCharacter): Part {
     `perception ${formatModifier(b.perception)}`,
     `initiative ${formatModifier(b.initiative)}`,
   ];
+  const lines: [string, string][] = [];
+  // Levels, moves and gear only matter in adventures that use them.
+  if (view.campaign.rules) {
+    const next = nextLevelXp(ch.level);
+    lines.push(["Progress", `${ch.xp}${next ? ` / ${next}` : ""} XP · ${ch.gold} gold`]);
+    const moves = heroAbilities(ch).map(
+      (a) =>
+        `${a.name} (${a.blurb}; ${a.max === Infinity ? "any time" : a.left > 0 ? `${a.left} left` : "spent"})`,
+    );
+    const traits = combatTraits(ch);
+    if (traits.sneakAttack)
+      moves.push(`Sneak Attack (+${traits.sneakAttack} once a round, always on)`);
+    if (moves.length > 0) lines.push(["Moves", moves.join(" · ")]);
+    if (ch.gear.length > 0) {
+      const gear = ch.gear.map(
+        (g) => `${g.name} (${describeGear(g)}${ch.equipped[g.slot] === g.id ? "" : "; not worn"})`,
+      );
+      lines.push(["Gear", gear.join(" · ")]);
+    }
+    lines.push(["Short rests left", String(ch.shortRests)]);
+  }
+  lines.push(["Inventory", ch.inventory.join(", ") || "nothing"]);
   const hpBar =
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;max-width:240px;margin:4px 0 8px;"><tr>` +
     (hpPct > 0
@@ -323,32 +441,54 @@ function characterPart(ch: DndCharacter): Part {
     `<p style="${SMALL}color:${COLORS.ink};margin-bottom:0;"><b>HP ${ch.currentHp} / ${ch.maxHp}</b></p>` +
     hpBar +
     `<p style="${SMALL}">${esc(stats.join(" · "))}</p>` +
-    `<p style="${SMALL}"><b style="color:${COLORS.ink};">Inventory:</b> ${esc(ch.inventory.join(", ") || "nothing")}</p>`;
+    lines
+      .map(
+        ([name, value]) =>
+          `<p style="${SMALL}"><b style="color:${COLORS.ink};">${esc(name)}:</b> ${esc(value)}</p>`,
+      )
+      .join("");
   const text = [
     textHeading(`Your hero: ${ch.name} the ${ch.class} (level ${ch.level})`),
     `HP ${ch.currentHp}/${ch.maxHp} · ${stats.join(" · ")}`,
-    `Inventory: ${ch.inventory.join(", ") || "nothing"}`,
+    ...lines.map(([name, value]) => `${name}: ${value}`),
   ].join("\n");
   return { html: row(html), text };
+}
+
+/** "the giant rat", but "Nokka". */
+function foeName(m: { name: string; proper?: boolean }): string {
+  return m.proper ? m.name : `the ${m.name.toLowerCase()}`;
 }
 
 function moveExamples(view: EmailView): string[] {
   const { campaign, play } = view;
   const node = campaign.nodes[play.gameState.currentNode];
-  const living = livingMonsters(node, play.gameState.monsterHp);
-  const exits = exitDirections(node);
+  const gs = play.gameState;
+  const living = livingMonsters(node, gs);
+  const exits = exitDirections(node).filter((d) => !lockOn(node, d, gs));
+  const topics = openTopics(node, gs, play.character).filter(
+    (t) => !t.topic.cost || t.topic.cost <= play.character.gold,
+  );
+  const say = topics[0] && capitalize(`${topics[0].topic.label}.`);
   const hasPotion = play.character.inventory.some((i) => i.toLowerCase().includes("potion"));
   const unsearched = !play.gameState.searchedNodes.includes(play.gameState.currentNode);
   const examples: string[] = [];
   if (living.length > 0) {
-    examples.push(`Attack the ${living[0].name.toLowerCase()}.`);
+    const ready = view.campaign.rules
+      ? heroAbilities(play.character).find((a) => a.left > 0 && a.id !== "second_wind")
+      : undefined;
+    if (say) examples.push(say);
+    examples.push(`Attack ${foeName(living[0])}${ready ? ` and use ${ready.name}` : ""}.`);
     if (exits.length > 0) examples.push(`Sneak past and go ${exits[0]}.`);
     examples.push(hasPotion ? "Dodge, and drink a potion." : "Dodge.");
   } else {
+    if (say) examples.push(say);
     if (unsearched) examples.push("Search the room.");
     if (exits.length > 0) examples.push(`Go ${exits[exits.length - 1]}.`);
     if (hasPotion && play.character.currentHp < play.character.maxHp)
       examples.push("Drink a potion.");
+    if (view.campaign.rules && gs.camp && gs.camp !== gs.currentNode)
+      examples.push("Go back to camp and rest.");
   }
   return examples;
 }
@@ -359,9 +499,9 @@ function diceGuide(view: EmailView): { intro: string; example: string; formulas:
   const ch = view.play.character;
   const b = characterBonuses(ch);
   const node = view.campaign.nodes[view.play.gameState.currentNode];
-  const target = livingMonsters(node, view.play.gameState.monsterHp)[0];
+  const target = livingMonsters(node, view.play.gameState)[0];
   const example = target
-    ? `Attack the ${target.name.toLowerCase()}. 15 to hit, 6 damage.`
+    ? `Attack ${foeName(target)}. 15 to hit, 6 damage.`
     : "Search the room. 14 perception.";
   const formulas = [
     `to hit d20${formatModifier(b.toHit)}`,
@@ -370,6 +510,13 @@ function diceGuide(view: EmailView): { intro: string; example: string; formulas:
     `perception d20${formatModifier(b.perception)}`,
     `initiative d20${formatModifier(b.initiative)}`,
     "potion 2d4+2",
+    ...(view.campaign.rules
+      ? [
+          `persuasion d20${formatModifier(b.social.Persuasion)}`,
+          `intimidation d20${formatModifier(b.social.Intimidation)}`,
+          `deception d20${formatModifier(b.social.Deception)}`,
+        ]
+      : []),
   ].join(" · ");
   return {
     intro:
@@ -384,6 +531,10 @@ function howToReplyMove(view: EmailView): Part {
   const timing = `I play your latest reply at ${view.deliveryTime} (${view.timeZone}) each day, so you can change your mind until then.`;
   const guide = diceGuide(view);
   const dice = `${guide.intro} “${guide.example}” ${guide.formulas}`;
+  const rules = view.campaign.rules;
+  const pace = rules
+    ? `You can do several things in one reply: talk, search, rest, then move on, or walk back to any explored room by name. An attack plays up to ${rules.roundsPerTurn} rounds and pauses if you're badly hurt; your own dice count for the first swing.`
+    : "";
   const html =
     `<div style="${LABEL}margin-bottom:6px;">Your move</div>` +
     `<p style="${BODY}">Reply to this email with what you do, in your own words. For example:</p>` +
@@ -393,6 +544,7 @@ function howToReplyMove(view: EmailView): Part {
           `<li style="margin:0 0 4px;font:14px/1.5 ${SERIF};font-style:italic;color:${COLORS.ink};">${esc(e)}</li>`,
       )
       .join("")}</ul>` +
+    (pace ? `<p style="${SMALL}">${esc(pace)}</p>` : "") +
     `<p style="${SMALL}">${esc(dice)}</p>` +
     `<p style="${SMALL}">${esc(timing)} Reply “restart” to begin again with a new hero.</p>`;
   const text = [
@@ -400,6 +552,7 @@ function howToReplyMove(view: EmailView): Part {
     "Reply to this email with what you do, in your own words. For example:",
     ...examples.map((e) => `- ${e}`),
     "",
+    ...(pace ? [pace] : []),
     dice,
     `${timing} Reply "restart" to begin again with a new hero.`,
   ].join("\n");
@@ -435,19 +588,35 @@ function runSummaryPart(run: FinishedRun, view: EmailView): Part {
   const outcome =
     run.outcome === "won" ? "won the day" : run.outcome === "dead" ? "fell in the dark" : "retired";
   const line = `${run.characterName} the ${run.characterClass} ${outcome} after ${run.turns} turn${run.turns === 1 ? "" : "s"}.`;
+  // Only when the board on this email is still that run's.
   const details =
-    run.outcome === "restarted"
+    view.kind === "welcome"
       ? ""
-      : ` Rooms explored: ${gs.discoveredNodes.length} of ${Object.keys(view.campaign.nodes).length}. Monsters defeated: ${gs.defeatedMonsters.length}.`;
+      : ` Rooms explored: ${gs.discoveredNodes.length} of ${Object.keys(view.campaign.nodes).length}. Monsters defeated: ${gs.defeatedMonsters.length}.${view.campaign.rules ? ` Final level: ${view.play.character.level}. Setbacks: ${gs.setbacks}.` : ""}`;
   return {
     html: row(`<p style="${BODY}"><b>${esc(line)}</b>${esc(details)}</p>`),
     text: `${line}${details}`,
   };
 }
 
+/** How it all turned out: the ending chosen, and what became of everyone. */
+function endingPart(view: EmailView): Part | null {
+  const flags = view.play.gameState.flags;
+  const ending = endingReached(view.campaign, view.play.gameState);
+  if (!ending) return null;
+  const after = (view.campaign.epilogues ?? []).filter((e) => isPresent(e, flags));
+  const body = [ending.text, ...after.map((e) => e.text)].join("\n\n");
+  return {
+    html: row(
+      `<h2 style="${H2}">${esc(ending.title)}</h2>` + paragraphs(body, `${BODY}font-size:16px;`),
+    ),
+    text: `${textHeading(ending.title)}\n${body}`,
+  };
+}
+
 function introPart(view: EmailView): Part {
   const start = view.campaign.nodes[view.campaign.startNode];
-  const intro = `${shortCampaignName(view.campaign)}: ${start.description}`;
+  const intro = view.campaign.intro ?? `${shortCampaignName(view.campaign)}: ${start.description}`;
   const pacing =
     "This is a solo Dungeons & Dragons adventure played over email, one turn a day. Each morning I send what happened and where you stand; you reply with your next move whenever suits you.";
   return {
@@ -498,17 +667,23 @@ function partsFor(view: EmailView): Part[] {
     default:
       if (view.readAs || view.yourRolls || view.backupReader) parts.push(readAsPart(view));
       if (view.narration) parts.push(narrationPart(view.narration));
+      if (view.chapter) parts.push(chapterPart(view.chapter));
+      if (view.scenes?.length) parts.push(scenesPart(view.scenes));
+      if (view.kind === "victory") {
+        const ending = endingPart(view);
+        if (ending) parts.push(ending);
+      }
       if (rolls.length > 0 || events.length > 0) parts.push(dicePart(rolls, events));
       if (view.finishedRun) parts.push(runSummaryPart(view.finishedRun, view));
   }
 
   if (active) {
-    parts.push(roomPart(view), characterPart(view.play.character), howToReplyMove(view));
+    parts.push(roomPart(view), characterPart(view), howToReplyMove(view));
   } else if (view.play.gameState.status === "awaiting_character") {
     // Still no hero (e.g. a reminder after the welcome went unanswered).
     parts.push(introPart(view), howToReplyCharacter(view));
   } else {
-    parts.push(characterPart(view.play.character), howToReplyCharacter(view));
+    parts.push(characterPart(view), howToReplyCharacter(view));
   }
   return parts;
 }
